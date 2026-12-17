@@ -1,0 +1,16 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "h99iz61SeYzm71XWO_Spg"
+uri = "file://generated-artifacts/Moon-Grill-RMS-Complete-Guide.pdf"
+type = "pdf"
+title = "Moon Grill RMS — Complete System, Roles & Operations Guide"
+description = "Full PDF handbook covering customer website flows, all 8 staff role logins and passwords, the 19-permission access matrix, Order Billing, POS, Kitchen Display, Inventory auto-deduction, Recipes, Purchasing, HR/Payroll, and Finance P&L."
+logical_id = "65b6cd1a-b814-4173-8dd7-0c2b87ac01ce"
+content_hash = "sha256:93a5cc88fd3b9db26b63c61b9efa90ce5d5aab088039d13fb2d46f0c0bf9aa33"
+size = 485840
+mtime_ms = 1797538490498
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:964d8bea-39aa-4da2-aa9f-0b5330978e11/65b6cd1a-b814-4173-8dd7-0c2b87ac01ce/693e228d-536d-4f39-b31e-e9f25c4b4317"
+storage_version_token = "1797538500909316"
+content_type = "application/pdf"
