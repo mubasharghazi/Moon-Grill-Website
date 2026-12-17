@@ -24,6 +24,7 @@ import {
   VerifyOrderPaymentBody,
 } from "@workspace/api-zod";
 import { ensureSeeded } from "../lib/seed";
+import { deductRecipeStockForOrder } from "./inventory";
 
 const router: IRouter = Router();
 
@@ -374,6 +375,17 @@ router.post("/orders", async (req: Request, res: Response) => {
         })),
       )
       .returning();
+
+    // Automatic recipe-based inventory deduction on dish sale
+    await deductRecipeStockForOrder(
+      createdOrder.orderNumber,
+      branch.id,
+      preparedLines.map((l) => ({
+        menuItemId: l.menuItemId,
+        itemName: l.itemName,
+        quantity: l.quantity,
+      })),
+    );
 
     res.status(201).json(formatOrder(createdOrder, createdItems));
   } catch (err) {

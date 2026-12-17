@@ -2,6 +2,7 @@ export function pkr(n: number | null | undefined): string {
   const v = Math.round(Number(n ?? 0));
   return `Rs. ${v.toLocaleString("en-PK")}`;
 }
+export const rs = pkr;
 
 export function img(url: string | null | undefined, fallback = "/images/dish-mutton-karahi.jpg"): string {
   if (!url) return fallback;

@@ -21,6 +21,12 @@ import MenuCMS from '@/pages/admin/menu-cms';
 import Branches from '@/pages/admin/branches';
 import AdminReservations from '@/pages/admin/reservations';
 import CMS from '@/pages/admin/cms';
+import InventoryPage from '@/pages/admin/inventory';
+import RecipesPage from '@/pages/admin/recipes';
+import PurchasingPage from '@/pages/admin/purchasing';
+import EmployeesPage from '@/pages/admin/employees';
+import FinancePage from '@/pages/admin/finance';
+import RolesPage from '@/pages/admin/roles';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 15000, refetchOnWindowFocus: false } } });
 
@@ -44,6 +50,12 @@ function Router() {
         <Route path="/admin/branches" component={Branches} />
         <Route path="/admin/reservations" component={AdminReservations} />
         <Route path="/admin/cms" component={CMS} />
+        <Route path="/admin/inventory" component={InventoryPage} />
+        <Route path="/admin/recipes" component={RecipesPage} />
+        <Route path="/admin/purchasing" component={PurchasingPage} />
+        <Route path="/admin/employees" component={EmployeesPage} />
+        <Route path="/admin/finance" component={FinancePage} />
+        <Route path="/admin/roles" component={RolesPage} />
         <Route component={NotFound} />
       </Switch>
     </RoutedErrorBoundary>

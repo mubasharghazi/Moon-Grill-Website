@@ -101,10 +101,12 @@ export function useStore(): Store {
   return c;
 }
 
-// Admin scope: null = all branches
+// Admin scope: null = all branches; activeRoleSlug controls live RBAC preview & access
 interface AdminScope {
   scope: number | null;
   setScope: (v: number | null) => void;
+  activeRoleSlug: string;
+  setActiveRoleSlug: (slug: string) => void;
 }
 const AdminCtx = createContext<AdminScope | null>(null);
 export function AdminScopeProvider({ children }: { children: ReactNode }) {
@@ -112,11 +114,21 @@ export function AdminScopeProvider({ children }: { children: ReactNode }) {
     const v = localStorage.getItem("moongrill.adminScope");
     return v && v !== "all" ? Number(v) : null;
   });
+  const [activeRoleSlug, setActiveRoleSlugState] = useState<string>(() => {
+    return localStorage.getItem("moongrill.activeRole") || "super-admin";
+  });
   const setScope = useCallback((v: number | null) => {
     localStorage.setItem("moongrill.adminScope", v == null ? "all" : String(v));
     setScopeState(v);
   }, []);
-  const value = useMemo(() => ({ scope, setScope }), [scope, setScope]);
+  const setActiveRoleSlug = useCallback((slug: string) => {
+    localStorage.setItem("moongrill.activeRole", slug);
+    setActiveRoleSlugState(slug);
+  }, []);
+  const value = useMemo(
+    () => ({ scope, setScope, activeRoleSlug, setActiveRoleSlug }),
+    [scope, setScope, activeRoleSlug, setActiveRoleSlug],
+  );
   return <AdminCtx.Provider value={value}>{children}</AdminCtx.Provider>;
 }
 export function useAdminScope(): AdminScope {

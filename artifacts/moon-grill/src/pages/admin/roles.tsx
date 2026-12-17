@@ -1,0 +1,345 @@
+import { useState, useEffect } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { AdminLayout, Panel } from "@/components/admin-layout";
+import { useAdminScope } from "@/lib/store";
+import { erpApi, type RoleRecord } from "@/lib/erp-api";
+import { useToast } from "@/hooks/use-toast";
+import { ShieldCheck, Plus, Trash2, Check, UserCheck, X } from "lucide-react";
+
+export default function RolesPage() {
+  const { activeRoleSlug, setActiveRoleSlug } = useAdminScope();
+  const { toast } = useToast();
+  const qc = useQueryClient();
+
+  const { data, isLoading } = useQuery({
+    queryKey: ["erp", "roles"],
+    queryFn: erpApi.getRoles,
+  });
+
+  const roles = data?.roles ?? [];
+  const allPermissions = data?.allPermissions ?? [];
+
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [draftPerms, setDraftPerms] = useState<string[]>([]);
+  const [draftName, setDraftName] = useState("");
+  const [draftDesc, setDraftDesc] = useState("");
+  const [showCreate, setShowCreate] = useState(false);
+  const [newRole, setNewRole] = useState({ name: "", description: "", permissions: ["dashboard.view"] as string[] });
+
+  const selectedRole: RoleRecord | null = roles.find((r) => r.id === selectedId) ?? roles[0] ?? null;
+
+  useEffect(() => {
+    if (selectedRole) {
+      setSelectedId(selectedRole.id);
+      setDraftPerms(selectedRole.permissions);
+      setDraftName(selectedRole.name);
+      setDraftDesc(selectedRole.description ?? "");
+    }
+  }, [selectedRole?.id]);
+
+  const saveRole = useMutation({
+    mutationFn: () =>
+      erpApi.updateRole(selectedRole!.id, {
+        name: draftName,
+        description: draftDesc || null,
+        permissions: draftPerms,
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["erp", "roles"] });
+      toast({ title: "Role permissions updated", description: "Changes apply immediately across the Admin Dashboard." });
+    },
+    onError: (e: Error) => toast({ title: "Failed to save role", description: e.message, variant: "destructive" }),
+  });
+
+  const createRole = useMutation({
+    mutationFn: () =>
+      erpApi.createRole({
+        name: newRole.name,
+        description: newRole.description || null,
+        permissions: newRole.permissions,
+      }),
+    onSuccess: (created) => {
+      qc.invalidateQueries({ queryKey: ["erp", "roles"] });
+      setShowCreate(false);
+      setSelectedId(created.id);
+      setNewRole({ name: "", description: "", permissions: ["dashboard.view"] });
+      toast({ title: `Custom role "${created.name}" created` });
+    },
+    onError: (e: Error) => toast({ title: "Failed to create role", description: e.message, variant: "destructive" }),
+  });
+
+  const deleteRole = useMutation({
+    mutationFn: (id: number) => erpApi.deleteRole(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["erp", "roles"] });
+      setSelectedId(null);
+      toast({ title: "Role deleted" });
+    },
+    onError: (e: Error) => toast({ title: "Cannot delete role", description: e.message, variant: "destructive" }),
+  });
+
+  const toggleDraftPerm = (key: string) => {
+    setDraftPerms((prev) => (prev.includes(key) ? prev.filter((p) => p !== key) : [...prev, key]));
+  };
+
+  const toggleNewPerm = (key: string) => {
+    setNewRole((prev) => ({
+      ...prev,
+      permissions: prev.permissions.includes(key)
+        ? prev.permissions.filter((p) => p !== key)
+        : [...prev.permissions, key],
+    }));
+  };
+
+  // Group permissions by domain
+  const grouped = allPermissions.reduce<Record<string, typeof allPermissions>>((acc, p) => {
+    (acc[p.group] ??= []).push(p);
+    return acc;
+  }, {});
+
+  return (
+    <AdminLayout
+      title="Roles & Custom Permissions"
+      requiredPermission="roles.manage"
+      actions={
+        <button
+          onClick={() => setShowCreate(true)}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-primary text-primary-foreground px-3.5 py-2 text-xs font-medium"
+        >
+          <Plus className="h-3.5 w-3.5" /> Create Custom Role
+        </button>
+      }
+    >
+      <div className="mb-5 rounded-xl border bg-card p-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 text-primary" /> Full Admin Role Control
+          </p>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Create any custom role, assign or override any permission beyond defaults, and switch into any role from the sidebar or below to preview exact dashboard access.
+          </p>
+        </div>
+        <div className="flex items-center gap-2 text-xs">
+          <span className="text-muted-foreground">Currently viewing as:</span>
+          <span className="rounded-full bg-primary/10 text-primary px-3 py-1 font-semibold">
+            {roles.find((r) => r.slug === activeRoleSlug)?.name ?? "Super Admin"}
+          </span>
+        </div>
+      </div>
+
+      {isLoading ? (
+        <div className="p-10 text-center text-muted-foreground">Loading roles...</div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Role List */}
+          <div className="lg:col-span-4 space-y-2">
+            {roles.map((r) => {
+              const selected = selectedRole?.id === r.id;
+              const isActive = activeRoleSlug === r.slug;
+              return (
+                <div
+                  key={r.id}
+                  onClick={() => setSelectedId(r.id)}
+                  className={`cursor-pointer rounded-xl border p-4 transition-all ${
+                    selected ? "border-primary bg-card shadow-sm ring-1 ring-primary/30" : "bg-card/70 hover:bg-card"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-semibold text-sm flex items-center gap-1.5">
+                        {r.name}
+                        {r.isSystem && (
+                          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-normal text-muted-foreground">
+                            System
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-2">{r.description}</p>
+                    </div>
+                    <span className="font-mono text-[11px] rounded-full bg-muted px-2 py-0.5 shrink-0">
+                      {r.permissions.length}/{allPermissions.length}
+                    </span>
+                  </div>
+                  <div className="mt-3 flex items-center justify-between pt-2 border-t">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActiveRoleSlug(r.slug);
+                        toast({ title: `Switched active role to ${r.name}` });
+                      }}
+                      className={`inline-flex items-center gap-1 text-[11px] font-medium ${
+                        isActive ? "text-emerald-700" : "text-primary hover:underline"
+                      }`}
+                    >
+                      <UserCheck className="h-3.5 w-3.5" />
+                      {isActive ? "Active in Sidebar" : "Switch to this Role"}
+                    </button>
+                    {!r.isSystem && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          deleteRole.mutate(r.id);
+                        }}
+                        className="text-muted-foreground hover:text-rose-600"
+                        title="Delete custom role"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Granular Permission Editor */}
+          {selectedRole && (
+            <Panel
+              className="lg:col-span-8"
+              title={`Permissions for ${selectedRole.name}`}
+              action={
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setDraftPerms(allPermissions.map((p) => p.key))}
+                    className="rounded-md border px-2.5 py-1 text-[11px] hover:border-primary"
+                  >
+                    Grant All
+                  </button>
+                  <button
+                    onClick={() => setDraftPerms(["dashboard.view"])}
+                    className="rounded-md border px-2.5 py-1 text-[11px] hover:border-primary"
+                  >
+                    Reset Minimal
+                  </button>
+                  <button
+                    disabled={saveRole.isPending}
+                    onClick={() => saveRole.mutate()}
+                    className="inline-flex items-center gap-1 rounded-md bg-primary text-primary-foreground px-3.5 py-1.5 text-xs font-medium disabled:opacity-50"
+                  >
+                    <Check className="h-3.5 w-3.5" /> {saveRole.isPending ? "Saving..." : "Save Permissions"}
+                  </button>
+                </div>
+              }
+            >
+              <div className="p-5 space-y-5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <label className="block mb-1 font-medium">Role Name</label>
+                    <input
+                      value={draftName}
+                      onChange={(e) => setDraftName(e.target.value)}
+                      className="w-full rounded-lg border px-3 py-2 bg-background"
+                    />
+                  </div>
+                  <div>
+                    <label className="block mb-1 font-medium">Description</label>
+                    <input
+                      value={draftDesc}
+                      onChange={(e) => setDraftDesc(e.target.value)}
+                      className="w-full rounded-lg border px-3 py-2 bg-background"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {Object.entries(grouped).map(([group, perms]) => (
+                    <div key={group} className="rounded-xl border p-3.5 bg-background/50">
+                      <p className="text-[11px] uppercase tracking-wider font-semibold text-muted-foreground mb-2.5">
+                        {group}
+                      </p>
+                      <div className="space-y-2">
+                        {perms.map((p) => {
+                          const checked = draftPerms.includes(p.key);
+                          return (
+                            <label key={p.key} className="flex items-start gap-2.5 cursor-pointer text-xs">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggleDraftPerm(p.key)}
+                                className="mt-0.5 rounded border-border accent-primary"
+                              />
+                              <span>
+                                <span className="font-medium text-foreground block">{p.label}</span>
+                                <span className="text-[10px] font-mono text-muted-foreground">{p.key}</span>
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </Panel>
+          )}
+        </div>
+      )}
+
+      {/* Create Custom Role Modal */}
+      {showCreate && (
+        <div className="fixed inset-0 z-50 bg-foreground/40 flex items-center justify-center p-4">
+          <div className="bg-card rounded-2xl border max-w-2xl w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="font-display text-2xl">Create Custom Role</h3>
+              <button onClick={() => setShowCreate(false)}><X className="h-5 w-5" /></button>
+            </div>
+            <div className="space-y-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block mb-1 font-medium">Role Name *</label>
+                  <input
+                    placeholder="e.g. Night Shift Supervisor"
+                    value={newRole.name}
+                    onChange={(e) => setNewRole({ ...newRole, name: e.target.value })}
+                    className="w-full rounded-lg border px-3 py-2 bg-background"
+                  />
+                </div>
+                <div>
+                  <label className="block mb-1 font-medium">Description</label>
+                  <input
+                    placeholder="Custom permissions for this role"
+                    value={newRole.description}
+                    onChange={(e) => setNewRole({ ...newRole, description: e.target.value })}
+                    className="w-full rounded-lg border px-3 py-2 bg-background"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <p className="font-medium mb-2">Assign Any Permissions ({newRole.permissions.length} selected)</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-72 overflow-y-auto pr-1">
+                  {allPermissions.map((p) => (
+                    <label key={p.key} className="flex items-center gap-2 rounded-lg border p-2.5 cursor-pointer hover:bg-muted/40">
+                      <input
+                        type="checkbox"
+                        checked={newRole.permissions.includes(p.key)}
+                        onChange={() => toggleNewPerm(p.key)}
+                        className="accent-primary"
+                      />
+                      <span>
+                        <span className="font-medium block">{p.label}</span>
+                        <span className="text-[10px] text-muted-foreground">{p.group}</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button onClick={() => setShowCreate(false)} className="rounded-lg border px-4 py-2 text-xs">Cancel</button>
+              <button
+                disabled={!newRole.name.trim() || createRole.isPending}
+                onClick={() => createRole.mutate()}
+                className="rounded-lg bg-primary text-primary-foreground px-4 py-2 text-xs font-medium disabled:opacity-50"
+              >
+                {createRole.isPending ? "Creating..." : "Create Role"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </AdminLayout>
+  );
+}

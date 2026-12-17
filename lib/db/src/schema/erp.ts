@@ -1,0 +1,229 @@
+import {
+  pgTable,
+  serial,
+  text,
+  integer,
+  doublePrecision,
+  boolean,
+  timestamp,
+  jsonb,
+} from "drizzle-orm/pg-core";
+import { branchesTable, menuItemsTable } from "./moonGrill";
+
+export interface PurchaseOrderItemData {
+  inventoryItemId: number;
+  inventoryItemName: string;
+  quantity: number;
+  unit: string;
+  unitCost: number;
+  lineTotal: number;
+  expiryDate?: string | null;
+}
+
+// ── 1. Dynamic Roles & Permissions (RBAC) ───────────────────────────────────
+export const rolesTable = pgTable("roles", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  slug: text("slug").notNull().unique(),
+  description: text("description"),
+  isSystem: boolean("is_system").notNull().default(false),
+  permissions: jsonb("permissions").$type<string[]>().notNull().default([]),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+// ── 2. Suppliers & Purchasing ───────────────────────────────────────────────
+export const suppliersTable = pgTable("suppliers", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  contactPerson: text("contact_person"),
+  phone: text("phone").notNull(),
+  email: text("email"),
+  address: text("address"),
+  paymentTerms: text("payment_terms").default("Net 15"),
+  notes: text("notes"),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+// ── 3. Inventory & Stock Management ─────────────────────────────────────────
+export const inventoryItemsTable = pgTable("inventory_items", {
+  id: serial("id").primaryKey(),
+  branchId: integer("branch_id").references(() => branchesTable.id, { onDelete: "set null" }),
+  sku: text("sku").notNull(),
+  name: text("name").notNull(),
+  category: text("category").notNull(), // Meat & Poultry | Spices & Dry Goods | Dairy & Cheese | Produce | Packaging | Beverages
+  unit: text("unit").notNull(), // kg | g | litre | ml | piece | pack
+  currentStock: doublePrecision("current_stock").notNull().default(0),
+  minStock: doublePrecision("min_stock").notNull().default(5),
+  reorderQty: doublePrecision("reorder_qty").notNull().default(20),
+  unitCost: doublePrecision("unit_cost").notNull().default(0),
+  supplierId: integer("supplier_id").references(() => suppliersTable.id, { onDelete: "set null" }),
+  expiryDate: text("expiry_date"), // YYYY-MM-DD
+  isActive: boolean("is_active").notNull().default(true),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const stockMovementsTable = pgTable("stock_movements", {
+  id: serial("id").primaryKey(),
+  inventoryItemId: integer("inventory_item_id")
+    .notNull()
+    .references(() => inventoryItemsTable.id, { onDelete: "cascade" }),
+  inventoryItemName: text("inventory_item_name").notNull(),
+  branchId: integer("branch_id").references(() => branchesTable.id, { onDelete: "set null" }),
+  movementType: text("movement_type").notNull(), // purchase_receipt | sale_consumption | wastage | damage | manual_adjustment
+  quantity: doublePrecision("quantity").notNull(), // positive = in, negative = out
+  unit: text("unit").notNull(),
+  unitCost: doublePrecision("unit_cost").notNull().default(0),
+  totalCost: doublePrecision("total_cost").notNull().default(0),
+  reference: text("reference"),
+  reason: text("reason"),
+  actor: text("actor").default("Admin"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+// ── 4. Recipes & Food Costing ───────────────────────────────────────────────
+export const recipesTable = pgTable("recipes", {
+  id: serial("id").primaryKey(),
+  menuItemId: integer("menu_item_id")
+    .notNull()
+    .references(() => menuItemsTable.id, { onDelete: "cascade" }),
+  menuItemName: text("menu_item_name").notNull(),
+  name: text("name").notNull(),
+  yieldServings: integer("yield_servings").notNull().default(1),
+  prepTimeMinutes: integer("prep_time_minutes").notNull().default(20),
+  instructions: text("instructions"),
+  isActive: boolean("is_active").notNull().default(true),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const recipeIngredientsTable = pgTable("recipe_ingredients", {
+  id: serial("id").primaryKey(),
+  recipeId: integer("recipe_id")
+    .notNull()
+    .references(() => recipesTable.id, { onDelete: "cascade" }),
+  inventoryItemId: integer("inventory_item_id")
+    .notNull()
+    .references(() => inventoryItemsTable.id, { onDelete: "cascade" }),
+  inventoryItemName: text("inventory_item_name").notNull(),
+  quantity: doublePrecision("quantity").notNull(),
+  unit: text("unit").notNull(),
+});
+
+// ── 5. Purchase Orders & Supplier Payments ──────────────────────────────────
+export const purchaseOrdersTable = pgTable("purchase_orders", {
+  id: serial("id").primaryKey(),
+  poNumber: text("po_number").notNull().unique(),
+  supplierId: integer("supplier_id")
+    .notNull()
+    .references(() => suppliersTable.id),
+  supplierName: text("supplier_name").notNull(),
+  branchId: integer("branch_id").references(() => branchesTable.id, { onDelete: "set null" }),
+  status: text("status").notNull().default("sent"), // draft | sent | received | cancelled
+  expectedDate: text("expected_date"),
+  invoiceNumber: text("invoice_number"),
+  totalAmount: doublePrecision("total_amount").notNull().default(0),
+  paidAmount: doublePrecision("paid_amount").notNull().default(0),
+  notes: text("notes"),
+  items: jsonb("items").$type<PurchaseOrderItemData[]>().notNull().default([]),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  receivedAt: timestamp("received_at"),
+});
+
+export const supplierPaymentsTable = pgTable("supplier_payments", {
+  id: serial("id").primaryKey(),
+  supplierId: integer("supplier_id")
+    .notNull()
+    .references(() => suppliersTable.id, { onDelete: "cascade" }),
+  purchaseOrderId: integer("purchase_order_id").references(() => purchaseOrdersTable.id, { onDelete: "set null" }),
+  amount: doublePrecision("amount").notNull(),
+  paymentMethod: text("payment_method").notNull().default("bank"), // cash | bank | mobile_wallet
+  reference: text("reference"),
+  notes: text("notes"),
+  paidAt: timestamp("paid_at").defaultNow().notNull(),
+});
+
+// ── 6. Employees, Attendance, Leaves & Payroll ──────────────────────────────
+export const employeesTable = pgTable("employees", {
+  id: serial("id").primaryKey(),
+  employeeCode: text("employee_code").notNull().unique(),
+  branchId: integer("branch_id").references(() => branchesTable.id, { onDelete: "set null" }),
+  name: text("name").notNull(),
+  phone: text("phone").notNull(),
+  email: text("email"),
+  department: text("department").notNull(), // Management | Front of House | Kitchen | Inventory | Delivery | Finance | HR
+  designation: text("designation").notNull(),
+  joiningDate: text("joining_date").notNull(),
+  status: text("status").notNull().default("active"), // active | on_leave | terminated
+  baseSalary: doublePrecision("base_salary").notNull().default(0),
+  roleId: integer("role_id").references(() => rolesTable.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const attendanceTable = pgTable("attendance", {
+  id: serial("id").primaryKey(),
+  employeeId: integer("employee_id")
+    .notNull()
+    .references(() => employeesTable.id, { onDelete: "cascade" }),
+  employeeName: text("employee_name").notNull(),
+  branchId: integer("branch_id").references(() => branchesTable.id, { onDelete: "set null" }),
+  date: text("date").notNull(), // YYYY-MM-DD
+  checkIn: text("check_in"),
+  checkOut: text("check_out"),
+  status: text("status").notNull().default("present"), // present | late | absent | half_day
+  workingHours: doublePrecision("working_hours").notNull().default(8),
+  overtimeHours: doublePrecision("overtime_hours").notNull().default(0),
+  notes: text("notes"),
+});
+
+export const leaveRequestsTable = pgTable("leave_requests", {
+  id: serial("id").primaryKey(),
+  employeeId: integer("employee_id")
+    .notNull()
+    .references(() => employeesTable.id, { onDelete: "cascade" }),
+  employeeName: text("employee_name").notNull(),
+  leaveType: text("leave_type").notNull(), // annual | sick | casual | unpaid
+  startDate: text("start_date").notNull(),
+  endDate: text("end_date").notNull(),
+  days: integer("days").notNull().default(1),
+  reason: text("reason"),
+  status: text("status").notNull().default("pending"), // pending | approved | rejected
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const payrollRecordsTable = pgTable("payroll_records", {
+  id: serial("id").primaryKey(),
+  employeeId: integer("employee_id")
+    .notNull()
+    .references(() => employeesTable.id, { onDelete: "cascade" }),
+  employeeName: text("employee_name").notNull(),
+  department: text("department").notNull(),
+  branchId: integer("branch_id").references(() => branchesTable.id, { onDelete: "set null" }),
+  month: text("month").notNull(), // YYYY-MM
+  baseSalary: doublePrecision("base_salary").notNull(),
+  allowances: doublePrecision("allowances").notNull().default(0),
+  overtimeHours: doublePrecision("overtime_hours").notNull().default(0),
+  overtimePay: doublePrecision("overtime_pay").notNull().default(0),
+  bonuses: doublePrecision("bonuses").notNull().default(0),
+  advances: doublePrecision("advances").notNull().default(0),
+  deductions: doublePrecision("deductions").notNull().default(0),
+  unpaidLeaveDeduction: doublePrecision("unpaid_leave_deduction").notNull().default(0),
+  netPayable: doublePrecision("net_payable").notNull(),
+  status: text("status").notNull().default("draft"), // draft | approved | paid
+  paymentMethod: text("payment_method").default("bank"),
+  paidAt: timestamp("paid_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+// ── 7. Finance & Accounting ─────────────────────────────────────────────────
+export const financeTransactionsTable = pgTable("finance_transactions", {
+  id: serial("id").primaryKey(),
+  branchId: integer("branch_id").references(() => branchesTable.id, { onDelete: "set null" }),
+  type: text("type").notNull(), // income | expense
+  category: text("category").notNull(), // Sales | Rent | Utilities | Salaries | Purchases | Maintenance | Marketing | Delivery | Wastage | Other
+  account: text("account").notNull().default("cash"), // cash | bank | mobile_wallet
+  amount: doublePrecision("amount").notNull(),
+  description: text("description").notNull(),
+  reference: text("reference"),
+  transactionDate: text("transaction_date").notNull(), // YYYY-MM-DD
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});

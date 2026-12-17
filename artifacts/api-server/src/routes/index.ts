@@ -5,6 +5,11 @@ import branchesRouter from "./branches";
 import menuRouter from "./menu";
 import ordersRouter from "./orders";
 import operationsRouter from "./operations";
+import inventoryRouter from "./inventory";
+import purchasingRouter from "./purchasing";
+import hrRouter from "./hr";
+import financeRouter from "./finance";
+import rolesRouter from "./roles";
 
 const router: IRouter = Router();
 
@@ -14,5 +19,10 @@ router.use(branchesRouter);
 router.use(menuRouter);
 router.use(ordersRouter);
 router.use(operationsRouter);
+router.use(inventoryRouter);
+router.use(purchasingRouter);
+router.use(hrRouter);
+router.use(financeRouter);
+router.use(rolesRouter);
 
 export default router;
