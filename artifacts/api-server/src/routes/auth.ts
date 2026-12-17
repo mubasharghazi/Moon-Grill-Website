@@ -72,19 +72,23 @@ const DEFAULT_STAFF_ACCOUNTS: Array<{
   branchId: number | null;
 }> = [
   { username: "superadmin", fullName: "Moon Grill Super Admin", email: "superadmin@moongrill.pk", password: "Super@2026", roleSlug: "super-admin", branchId: null },
-  { username: "owner", fullName: "Umer Sulehri (Owner)", email: "owner@moongrill.pk", password: "Owner@2026", roleSlug: "owner", branchId: null },
-  { username: "manager", fullName: "Bilal Ahmed (Manager)", email: "manager@moongrill.pk", password: "Manager@2026", roleSlug: "restaurant-manager", branchId: 1 },
-  { username: "cashier", fullName: "Usman Raza (Cashier)", email: "cashier@moongrill.pk", password: "Cashier@2026", roleSlug: "cashier", branchId: 1 },
-  { username: "chef", fullName: "Ustad Tariq Mahmood (Head Chef)", email: "chef@moongrill.pk", password: "Chef@2026", roleSlug: "chef-kitchen", branchId: 1 },
-  { username: "inventory", fullName: "Hamza Javed (Inventory & Purchase)", email: "inventory@moongrill.pk", password: "Inventory@2026", roleSlug: "inventory-purchase-manager", branchId: null },
-  { username: "hr", fullName: "Sadia Noor (HR & Payroll)", email: "hr@moongrill.pk", password: "Hr@2026", roleSlug: "hr-payroll-manager", branchId: null },
-  { username: "accountant", fullName: "Faisal Mehmood (Accountant)", email: "accountant@moongrill.pk", password: "Account@2026", roleSlug: "accountant", branchId: null },
+  { username: "owner_zafarwal", fullName: "Owner — Zafarwal Branch", email: "owner.zafarwal@moongrill.pk", password: "Zafarwal@2026", roleSlug: "owner", branchId: 1 },
+  { username: "owner_jassar", fullName: "Owner — Jassar/Narowal Branch", email: "owner.jassar@moongrill.pk", password: "Jassar@2026", roleSlug: "owner", branchId: 2 },
+  { username: "manager", fullName: "Bilal Ahmed (Manager — Zafarwal)", email: "manager@moongrill.pk", password: "Manager@2026", roleSlug: "restaurant-manager", branchId: 1 },
+  { username: "cashier", fullName: "Usman Raza (Cashier — Zafarwal)", email: "cashier@moongrill.pk", password: "Cashier@2026", roleSlug: "cashier", branchId: 1 },
+  { username: "chef", fullName: "Ustad Tariq Mahmood (Head Chef — Zafarwal)", email: "chef@moongrill.pk", password: "Chef@2026", roleSlug: "chef-kitchen", branchId: 1 },
+  { username: "inventory", fullName: "Hamza Javed (Inventory — Zafarwal)", email: "inventory@moongrill.pk", password: "Inventory@2026", roleSlug: "inventory-purchase-manager", branchId: 1 },
+  { username: "hr", fullName: "Sadia Noor (HR — Zafarwal)", email: "hr@moongrill.pk", password: "Hr@2026", roleSlug: "hr-payroll-manager", branchId: 1 },
+  { username: "accountant", fullName: "Faisal Mehmood (Accountant — Zafarwal)", email: "accountant@moongrill.pk", password: "Account@2026", roleSlug: "accountant", branchId: 1 },
 ];
 
 let staffSeeded = false;
 async function ensureStaffSeeded() {
   await ensureErpSeeded();
   if (staffSeeded) return;
+  // Remove legacy shared "owner" account so only branch-specific owners exist
+  await db.delete(staffUsersTable).where(eq(staffUsersTable.username, "owner"));
+
   const [roles, existing] = await Promise.all([
     db.select().from(rolesTable),
     db.select().from(staffUsersTable),
@@ -121,19 +125,21 @@ async function resolveSessionUser(req: Request) {
   const [role] = await db.select().from(rolesTable).where(eq(rolesTable.id, user.roleId));
   if (!role) return null;
 
-  const isSuperOrOwner = role.slug === "super-admin" || role.slug === "owner";
+  const isSuperAdmin = role.slug === "super-admin";
+  const isSuperOrOwner = isSuperAdmin || role.slug === "owner";
 
   return {
     id: user.id,
     username: user.username,
     fullName: user.fullName,
     email: user.email,
-    branchId: user.branchId,
+    branchId: isSuperAdmin ? null : user.branchId,
     roleId: role.id,
     roleSlug: role.slug,
     roleName: role.name,
     permissions: role.permissions,
     canSwitchRoles: isSuperOrOwner,
+    canAccessAllBranches: isSuperAdmin,
   };
 }
 
@@ -172,7 +178,8 @@ router.post("/auth/login", async (req: Request, res: Response) => {
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
 
-    const isSuperOrOwner = role.slug === "super-admin" || role.slug === "owner";
+    const isSuperAdmin = role.slug === "super-admin";
+    const isSuperOrOwner = isSuperAdmin || role.slug === "owner";
     res.json({
       authenticated: true,
       user: {
@@ -180,12 +187,13 @@ router.post("/auth/login", async (req: Request, res: Response) => {
         username: user.username,
         fullName: user.fullName,
         email: user.email,
-        branchId: user.branchId,
+        branchId: isSuperAdmin ? null : user.branchId,
         roleId: role.id,
         roleSlug: role.slug,
         roleName: role.name,
         permissions: role.permissions,
         canSwitchRoles: isSuperOrOwner,
+        canAccessAllBranches: isSuperAdmin,
       },
     });
   } catch (err) {
@@ -226,8 +234,12 @@ router.get("/auth/users", async (req: Request, res: Response) => {
       db.select().from(rolesTable),
     ]);
     const roleMap = new Map(roles.map((r) => [r.id, r]));
+    // Branch owners only see staff accounts belonging to their own branch; Super Admin sees all
+    const visibleUsers = session.canAccessAllBranches
+      ? users
+      : users.filter((u) => u.branchId === session.branchId);
     res.json(
-      users.map((u) => ({
+      visibleUsers.map((u) => ({
         id: u.id,
         username: u.username,
         fullName: u.fullName,
@@ -267,6 +279,10 @@ router.post("/auth/users", async (req: Request, res: Response) => {
       res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid user" });
       return;
     }
+    const assignedBranchId = session.canAccessAllBranches
+      ? parsed.data.branchId ?? null
+      : session.branchId;
+
     const [created] = await db
       .insert(staffUsersTable)
       .values({
@@ -275,7 +291,7 @@ router.post("/auth/users", async (req: Request, res: Response) => {
         email: parsed.data.email || null,
         passwordHash: hashPassword(parsed.data.password),
         roleId: parsed.data.roleId,
-        branchId: parsed.data.branchId ?? null,
+        branchId: assignedBranchId,
         isActive: true,
       })
       .returning();

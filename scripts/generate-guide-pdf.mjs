@@ -303,10 +303,11 @@ const html = `<!DOCTYPE html>
 <p>Open <span class="mono">/admin</span> to access the Staff &amp; Admin Sign In screen. All accounts use encrypted passwords stored in PostgreSQL and secure HTTP-only sessions.</p>
 
 <div class="box warn">
-  <div class="box-title">Golden Access Rule — Owner &amp; Super Admin vs. Other Roles</div>
+  <div class="box-title">Golden Access Rule — Super Admin vs. Branch Owners vs. Staff Roles</div>
   <ul>
-    <li><strong>Super Admin &amp; Owner ONLY</strong> have unrestricted control over all modules, see the <strong>Preview Any Role</strong> dropdown in the sidebar to jump into and inspect any role's dashboard, and can create custom roles, edit permissions, add new staff logins, or reset passwords in <span class="mono">/admin/roles</span>.</li>
-    <li><strong>All other roles</strong> (Manager, Cashier, Chef, Inventory Manager, HR Manager, Accountant, and any custom role) <strong>never see the role switcher</strong>. They only see and access the modules permitted for their own role. If they type a restricted URL, access is blocked automatically.</li>
+    <li><strong>Super Admin ONLY (<span class="mono">superadmin</span>)</strong> has access to <strong>BOTH branches</strong> (Zafarwal &amp; Jassar/Narowal), can switch between All Branches / Zafarwal / Jassar, and can preview any role dashboard or manage all staff logins.</li>
+    <li><strong>Branch Owners (<span class="mono">owner_zafarwal</span> &amp; <span class="mono">owner_jassar</span>)</strong> each have full Owner control and role-preview access <strong>strictly locked to their own branch</strong>. Zafarwal Owner sees only Zafarwal; Jassar/Narowal Owner sees only Jassar/Narowal.</li>
+    <li><strong>All other roles</strong> (Manager, Cashier, Chef, Inventory Manager, HR Manager, Accountant, and any custom role) <strong>never see the role switcher or other branches</strong>. They only see and access the modules permitted for their own role and branch.</li>
   </ul>
 </div>
 
@@ -316,7 +317,7 @@ const html = `<!DOCTYPE html>
       <th>Role Name</th>
       <th>Username</th>
       <th>Password</th>
-      <th>Control Scope</th>
+      <th>Branch &amp; Control Scope</th>
       <th>Primary Modules Available</th>
     </tr>
   </thead>
@@ -325,15 +326,22 @@ const html = `<!DOCTYPE html>
       <td><strong>Super Admin</strong></td>
       <td><span class="mono">superadmin</span></td>
       <td><span class="mono">Super@2026</span></td>
-      <td><span class="badge badge-full">Full Control + Switch Any Role</span></td>
-      <td>All 15 modules, Role &amp; Permission Manager, Staff Logins, Multi-branch control</td>
+      <td><span class="badge badge-full">Both Branches + Switch Any Role</span></td>
+      <td>All 15 modules across Zafarwal &amp; Jassar, Role Manager, All Staff Logins</td>
     </tr>
     <tr>
-      <td><strong>Owner</strong></td>
-      <td><span class="mono">owner</span></td>
-      <td><span class="mono">Owner@2026</span></td>
-      <td><span class="badge badge-full">Full Control + Switch Any Role</span></td>
-      <td>All 15 modules, Role &amp; Permission Manager, Staff Logins, P&amp;L &amp; Executive Reports</td>
+      <td><strong>Owner — Zafarwal Branch</strong></td>
+      <td><span class="mono">owner_zafarwal</span></td>
+      <td><span class="mono">Zafarwal@2026</span></td>
+      <td><span class="badge badge-full">Zafarwal Only + Switch Any Role</span></td>
+      <td>All 15 modules locked strictly to Moon Grill — Zafarwal</td>
+    </tr>
+    <tr>
+      <td><strong>Owner — Jassar/Narowal Branch</strong></td>
+      <td><span class="mono">owner_jassar</span></td>
+      <td><span class="mono">Jassar@2026</span></td>
+      <td><span class="badge badge-full">Jassar Only + Switch Any Role</span></td>
+      <td>All 15 modules locked strictly to Moon Grill — Jassar/Narowal</td>
     </tr>
     <tr>
       <td><strong>Restaurant Manager</strong></td>

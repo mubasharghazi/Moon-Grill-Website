@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState, useEffect, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useListBranches } from "@workspace/api-client-react";
@@ -194,6 +194,15 @@ export function AdminLayout({
     },
   });
 
+  // Enforce strict branch lock for Branch Owners and branch-assigned staff (only Super Admin has both branches)
+  const loggedInUser = authData?.authenticated ? authData.user : null;
+  useEffect(() => {
+    if (!loggedInUser) return;
+    if (!loggedInUser.canAccessAllBranches && loggedInUser.branchId != null && scope !== loggedInUser.branchId) {
+      setScope(loggedInUser.branchId);
+    }
+  }, [loggedInUser, scope, setScope]);
+
   if (authLoading) {
     return (
       <div className="min-h-[100dvh] grid place-items-center bg-[hsl(40_38%_95%)] text-sm text-muted-foreground">
@@ -239,24 +248,33 @@ export function AdminLayout({
         </div>
       </div>
 
-      {/* Branch Scope + Role Control (Switcher ONLY for Owner & Super Admin) */}
+      {/* Branch Scope (Multi-branch ONLY for Super Admin; locked for Branch Owners & staff) + Role Control */}
       <div className="p-3 border-b space-y-2.5 bg-card/40">
-        <div>
-          <p className="text-[10px] uppercase tracking-widest text-muted-foreground px-1 mb-1">Branch Scope</p>
-          <select
-            value={scope ?? "all"}
-            onChange={(e) => setScope(e.target.value === "all" ? null : Number(e.target.value))}
-            data-testid="select-admin-scope"
-            className="w-full h-8 rounded-md border bg-card px-2 text-xs font-medium"
-          >
-            <option value="all">All branches</option>
-            {branches?.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        {user.canAccessAllBranches ? (
+          <div>
+            <p className="text-[10px] uppercase tracking-widest text-muted-foreground px-1 mb-1">Branch Scope (Both Branches)</p>
+            <select
+              value={scope ?? "all"}
+              onChange={(e) => setScope(e.target.value === "all" ? null : Number(e.target.value))}
+              data-testid="select-admin-scope"
+              className="w-full h-8 rounded-md border bg-card px-2 text-xs font-medium"
+            >
+              <option value="all">All branches</option>
+              {branches?.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : (
+          <div className="rounded-lg border bg-card px-2.5 py-2">
+            <p className="text-[10px] uppercase tracking-widest text-muted-foreground">Assigned Branch</p>
+            <p className="text-xs font-semibold text-foreground mt-0.5 truncate">
+              {branches?.find((b) => b.id === user.branchId)?.name ?? `Branch #${user.branchId}`}
+            </p>
+          </div>
+        )}
 
         {canSwitch ? (
           <div>

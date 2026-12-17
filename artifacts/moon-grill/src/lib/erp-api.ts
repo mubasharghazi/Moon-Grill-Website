@@ -368,6 +368,7 @@ export interface StaffSessionUser {
   roleName: string;
   permissions: string[];
   canSwitchRoles: boolean;
+  canAccessAllBranches: boolean;
 }
 
 export interface StaffUserRecord {

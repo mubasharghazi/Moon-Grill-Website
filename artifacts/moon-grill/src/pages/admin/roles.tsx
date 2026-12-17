@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useListBranches } from "@workspace/api-client-react";
 import { AdminLayout, Panel } from "@/components/admin-layout";
 import { useAdminScope } from "@/lib/store";
 import { erpApi, type RoleRecord } from "@/lib/erp-api";
@@ -26,10 +27,12 @@ export default function RolesPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [newRole, setNewRole] = useState({ name: "", description: "", permissions: ["dashboard.view"] as string[] });
   const [showCreateUser, setShowCreateUser] = useState(false);
-  const [newUser, setNewUser] = useState({ username: "", fullName: "", password: "", roleId: "" });
+  const [newUser, setNewUser] = useState({ username: "", fullName: "", password: "", roleId: "", branchId: "" });
   const [resetPwdUser, setResetPwdUser] = useState<{ id: number; username: string } | null>(null);
   const [newPassword, setNewPassword] = useState("");
 
+  const { data: branches = [] } = useListBranches();
+  const { data: authData } = useQuery({ queryKey: ["auth", "me"], queryFn: erpApi.authMe });
   const { data: staffUsers = [] } = useQuery({
     queryKey: ["auth", "users"],
     queryFn: erpApi.listStaffUsers,
@@ -42,11 +45,12 @@ export default function RolesPage() {
         fullName: newUser.fullName,
         password: newUser.password,
         roleId: Number(newUser.roleId),
+        branchId: newUser.branchId ? Number(newUser.branchId) : null,
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["auth", "users"] });
       setShowCreateUser(false);
-      setNewUser({ username: "", fullName: "", password: "", roleId: "" });
+      setNewUser({ username: "", fullName: "", password: "", roleId: "", branchId: "" });
       toast({ title: "Staff login account created" });
     },
     onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
@@ -334,16 +338,27 @@ export default function RolesPage() {
               <tr>
                 <th className="px-4 py-3">Username</th>
                 <th className="px-4 py-3">Staff Name</th>
+                <th className="px-4 py-3">Branch Access</th>
                 <th className="px-4 py-3">Assigned Role</th>
                 <th className="px-4 py-3">Access Scope</th>
                 <th className="px-4 py-3 text-right">Password</th>
               </tr>
             </thead>
             <tbody className="divide-y">
-              {staffUsers.map((u) => (
+              {staffUsers.map((u) => {
+                const branchLabel =
+                  u.roleSlug === "super-admin" || u.branchId == null
+                    ? "Both Branches (All)"
+                    : branches.find((b) => b.id === u.branchId)?.name ?? `Branch #${u.branchId}`;
+                return (
                 <tr key={u.id} className="hover:bg-muted/30">
                   <td className="px-4 py-3 font-mono font-semibold">{u.username}</td>
                   <td className="px-4 py-3">{u.fullName}</td>
+                  <td className="px-4 py-3">
+                    <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${u.roleSlug === "super-admin" ? "bg-primary/10 text-primary" : "bg-muted text-foreground"}`}>
+                      {branchLabel}
+                    </span>
+                  </td>
                   <td className="px-4 py-3">
                     <select
                       value={u.roleId}
@@ -375,7 +390,8 @@ export default function RolesPage() {
                     </button>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -397,6 +413,12 @@ export default function RolesPage() {
                 <option value="">Assign Role *</option>
                 {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
               </select>
+              {authData?.user?.canAccessAllBranches && (
+                <select value={newUser.branchId} onChange={(e) => setNewUser({ ...newUser, branchId: e.target.value })} className="w-full rounded-lg border px-3 py-2 bg-background">
+                  <option value="">Assign Branch (Both Branches for Super Admin)</option>
+                  {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                </select>
+              )}
             </div>
             <div className="mt-5 flex justify-end gap-2">
               <button onClick={() => setShowCreateUser(false)} className="rounded-lg border px-4 py-2 text-xs">Cancel</button>
