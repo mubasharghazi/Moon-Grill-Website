@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Moon Grill RMS"
+description = "Full-stack multi-branch Restaurant Management System for Moon Grill (Zafarwal & Jassar/Narowal) featuring a premium dark-and-gold customer website with branch selection, dynamic branch-specific menu, product customization, cart & multi-service checkout (delivery, pickup, dine-in), bank/QR payment receipt upload, live order tracking, table reservations, and a comprehensive admin operations dashboard with live orders, POS, Kitchen Display System, Menu & Add-on CMS, Branch configuration, and Promotions."
+version = "1.0.0"
+id = "artifacts/moon-grill"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 25166
+
+[services.development]
+run = "pnpm --filter @workspace/moon-grill run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/moon-grill", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/moon-grill/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "25166"
+BASE_PATH = "/"

@@ -1,0 +1,283 @@
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Link, useLocation } from "wouter";
+import { useListBranches, type Branch } from "@workspace/api-client-react";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ShoppingBag, MapPin, Phone, Clock, Menu as MenuIcon, X, Minus, Plus, Trash2, Navigation, LayoutDashboard, ChevronDown } from "lucide-react";
+import { useStore } from "@/lib/store";
+import { img, pkr } from "@/lib/format";
+import { Moon } from "@/components/pill";
+import { cn } from "@/lib/utils";
+
+export function useCurrentBranch(): { branch: Branch | undefined; branches: Branch[]; isLoading: boolean } {
+  const { branchId } = useStore();
+  const { data, isLoading } = useListBranches();
+  const branches = data ?? [];
+  const branch = branches.find((b) => b.id === branchId) ?? undefined;
+  return { branch, branches, isLoading };
+}
+
+function dist(a: [number, number], b: [number, number]) {
+  const dx = a[0] - b[0], dy = a[1] - b[1];
+  return Math.sqrt(dx * dx + dy * dy);
+}
+
+export function BranchStatus({ b }: { b: Branch }) {
+  return (
+    <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
+      <span className={cn("rounded-full px-2 py-0.5", b.isOpen ? "bg-emerald-100 text-emerald-900" : "bg-rose-100 text-rose-900")}>{b.isOpen ? "Open now" : "Closed"}</span>
+      <span className={cn("rounded-full px-2 py-0.5", b.acceptingOrders ? "bg-amber-100 text-amber-900" : "bg-stone-200 text-stone-700")}>{b.acceptingOrders ? "Accepting orders" : "Not accepting orders"}</span>
+    </div>
+  );
+}
+
+function BranchPicker() {
+  const { branchId, setBranchId, branchPickerOpen, setBranchPickerOpen } = useStore();
+  const { data: branches, isLoading } = useListBranches();
+  const [nearest, setNearest] = useState<number | null>(null);
+  const [locating, setLocating] = useState(false);
+
+  useEffect(() => {
+    if (!branchId && branches && branches.length) setBranchPickerOpen(true);
+  }, [branchId, branches, setBranchPickerOpen]);
+
+  function locate() {
+    if (!navigator.geolocation || !branches) return;
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        const me: [number, number] = [p.coords.latitude, p.coords.longitude];
+        let best: Branch | null = null;
+        for (const b of branches) if (b.latitude != null && b.longitude != null && (!best || dist(me, [b.latitude, b.longitude]) < dist(me, [best.latitude!, best.longitude!]))) best = b;
+        setNearest(best?.id ?? null);
+        setLocating(false);
+      },
+      () => setLocating(false),
+    );
+  }
+
+  return (
+    <Dialog open={branchPickerOpen} onOpenChange={(v) => (branchId ? setBranchPickerOpen(v) : null)}>
+      <DialogContent className="max-w-3xl bg-card p-0 overflow-hidden">
+        <div className="grid sm:grid-cols-[1fr_1.4fr]">
+          <div className="relative hidden sm:block">
+            <img src="/images/story-dining.jpg" alt="" className="absolute inset-0 h-full w-full object-cover" />
+            <div className="absolute inset-0 bg-gradient-to-t from-[hsl(22_28%_10%/0.7)] to-transparent" />
+            <div className="absolute bottom-6 left-6 right-6 text-[hsl(40_60%_98%)]">
+              <Moon className="h-8 w-8 text-accent mb-3" />
+              <p className="font-display text-2xl leading-tight">Two hearths. One fire.</p>
+            </div>
+          </div>
+          <div className="p-6 sm:p-8">
+            <p className="text-xs uppercase tracking-[0.3em] text-primary">Welcome</p>
+            <DialogTitle className="font-display text-3xl mt-1">Choose your Moon Grill</DialogTitle>
+            <DialogDescription className="text-muted-foreground mt-1 text-sm">Menu, prices and delivery zones are tailored to each branch. You can switch any time.</DialogDescription>
+            <button type="button" data-testid="button-locate" onClick={locate} className="mt-4 inline-flex items-center gap-2 text-sm text-primary hover:underline">
+              <Navigation className="h-4 w-4" /> {locating ? "Finding you..." : "Suggest the nearest branch"}
+            </button>
+            <div className="mt-4 space-y-3">
+              {isLoading && [0, 1].map((i) => <Skeleton key={i} className="h-28 rounded-2xl" />)}
+              {branches?.map((b, i) => (
+                <button key={b.id} type="button" data-testid={`button-branch-${b.id}`} onClick={() => { setBranchId(b.id); setBranchPickerOpen(false); }}
+                  style={{ animationDelay: `${i * 80}ms` }}
+                  className={cn("rise w-full text-left rounded-2xl border p-4 transition-all hover:border-primary hover:shadow-md hover:-translate-y-0.5", branchId === b.id && "border-primary bg-primary/5")}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="font-display text-xl">{b.name}</div>
+                    {nearest === b.id && <span className="rounded-full bg-accent px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">Nearest</span>}
+                  </div>
+                  <div className="mt-1 text-sm text-muted-foreground flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5" />{b.address}</div>
+                  <div className="mt-1 text-sm text-muted-foreground flex items-center gap-1.5"><Clock className="h-3.5 w-3.5" />{b.openingHours}</div>
+                  <div className="mt-2"><BranchStatus b={b} /></div>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function CartDrawer() {
+  const { cart, cartOpen, setCartOpen, setQty, removeLine, subtotal } = useStore();
+  const [, nav] = useLocation();
+  return (
+    <Sheet open={cartOpen} onOpenChange={setCartOpen}>
+      <SheetContent className="bg-background w-full sm:max-w-md flex flex-col p-0">
+        <div className="p-6 border-b">
+          <SheetTitle className="font-display text-3xl">Your order</SheetTitle>
+          <p className="text-sm text-muted-foreground">{cart.length ? `${cart.length} dish${cart.length > 1 ? "es" : ""} on the table` : "Nothing on the grill yet"}</p>
+        </div>
+        <div className="flex-1 overflow-y-auto p-4 space-y-3">
+          {cart.length === 0 && (
+            <div className="text-center py-16">
+              <Moon className="h-12 w-12 mx-auto text-accent" />
+              <p className="font-display text-2xl mt-4">The coals are waiting</p>
+              <p className="text-sm text-muted-foreground mt-1">Add a karahi, a steak, or something sweet.</p>
+              <Button className="mt-6 rounded-full" onClick={() => { setCartOpen(false); nav("/menu"); }} data-testid="button-browse-menu">Browse the menu</Button>
+            </div>
+          )}
+          {cart.map((l) => (
+            <div key={l.key} className="flex gap-3 rounded-xl bg-card border p-3 rise" data-testid={`cart-line-${l.key}`}>
+              <img src={img(l.imageUrl)} alt="" className="h-16 w-16 rounded-lg object-cover" />
+              <div className="flex-1 min-w-0">
+                <div className="flex justify-between gap-2">
+                  <p className="font-medium leading-tight">{l.name}</p>
+                  <button onClick={() => removeLine(l.key)} data-testid={`button-remove-${l.key}`} className="text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></button>
+                </div>
+                <p className="text-xs text-muted-foreground">{[l.variantName, ...l.addonLabels].filter(Boolean).join(" · ")}</p>
+                {l.specialInstructions && <p className="text-xs italic text-muted-foreground">"{l.specialInstructions}"</p>}
+                <div className="mt-2 flex items-center justify-between">
+                  <div className="flex items-center rounded-full border bg-background">
+                    <button className="p-1.5" onClick={() => setQty(l.key, l.quantity - 1)} data-testid={`button-dec-${l.key}`}><Minus className="h-3 w-3" /></button>
+                    <span className="w-6 text-center text-sm tabular-nums">{l.quantity}</span>
+                    <button className="p-1.5" onClick={() => setQty(l.key, l.quantity + 1)} data-testid={`button-inc-${l.key}`}><Plus className="h-3 w-3" /></button>
+                  </div>
+                  <span className="font-semibold text-sm">{pkr(l.unitPrice * l.quantity)}</span>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+        {cart.length > 0 && (
+          <div className="border-t p-6 space-y-3 bg-card">
+            <div className="flex justify-between text-lg"><span>Subtotal</span><span className="font-semibold" data-testid="text-cart-subtotal">{pkr(subtotal)}</span></div>
+            <p className="text-xs text-muted-foreground">Taxes, service and delivery calculated at checkout.</p>
+            <Button className="w-full h-12 rounded-full text-base" data-testid="button-checkout" onClick={() => { setCartOpen(false); nav("/checkout"); }}>Proceed to checkout</Button>
+          </div>
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+const NAV = [
+  { href: "/", label: "Home" },
+  { href: "/menu", label: "Menu" },
+  { href: "/reservations", label: "Reservations" },
+  { href: "/track", label: "Track Order" },
+  { href: "/about", label: "About" },
+  { href: "/contact", label: "Contact" },
+];
+
+export function SiteLayout({ children }: { children: ReactNode }) {
+  const { count, setCartOpen, setBranchPickerOpen } = useStore();
+  const { branch } = useCurrentBranch();
+  const [loc] = useLocation();
+  const [mobile, setMobile] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [bump, setBump] = useState(false);
+  useEffect(() => {
+    const f = () => setScrolled(window.scrollY > 20);
+    window.addEventListener("scroll", f);
+    return () => window.removeEventListener("scroll", f);
+  }, []);
+  useEffect(() => {
+    if (!count) return;
+    setBump(true);
+    const t = setTimeout(() => setBump(false), 400);
+    return () => clearTimeout(t);
+  }, [count]);
+  useEffect(() => { setMobile(false); window.scrollTo(0, 0); }, [loc]);
+
+  const year = useMemo(() => new Date().getFullYear(), []);
+
+  return (
+    <div className="min-h-[100dvh] flex flex-col bg-background grain">
+      <div className="bg-[hsl(22_28%_13%)] text-[hsl(40_50%_90%)] text-xs">
+        <div className="mx-auto max-w-7xl px-4 py-2 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-4 min-w-0">
+            {branch ? (
+              <>
+                <span className="hidden sm:flex items-center gap-1.5 truncate"><MapPin className="h-3.5 w-3.5 text-accent" />{branch.address}</span>
+                <span className="flex items-center gap-1.5"><Phone className="h-3.5 w-3.5 text-accent" />{branch.phone}</span>
+                <span className="hidden md:flex items-center gap-1.5"><Clock className="h-3.5 w-3.5 text-accent" />{branch.openingHours}</span>
+              </>
+            ) : <span>Charcoal karahi, prime steaks & Turkish kunafa — Zafarwal & Jassar</span>}
+          </div>
+          {branch && <span className={cn("shrink-0 font-semibold", branch.isOpen ? "text-emerald-300" : "text-rose-300")}>{branch.isOpen ? (branch.acceptingOrders ? "Open · taking orders" : "Open · orders paused") : "Closed now"}</span>}
+        </div>
+      </div>
+      <header className={cn("sticky top-0 z-40 transition-all", scrolled ? "bg-background/90 backdrop-blur border-b shadow-sm" : "bg-background")}>
+        <div className="mx-auto max-w-7xl px-4 h-16 flex items-center gap-4">
+          <Link href="/" className="flex items-center gap-2 shrink-0" data-testid="link-logo">
+            <Moon className="h-8 w-8 text-primary" />
+            <span className="font-display text-2xl leading-none">Moon Grill</span>
+          </Link>
+          <button onClick={() => setBranchPickerOpen(true)} data-testid="button-switch-branch"
+            className="hidden md:flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs hover:border-primary transition-colors max-w-[220px]">
+            <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
+            <span className="truncate">{branch?.name ?? "Select branch"}</span>
+            <ChevronDown className="h-3 w-3 shrink-0" />
+          </button>
+          <nav className="hidden lg:flex items-center gap-1 mx-auto">
+            {NAV.map((n) => (
+              <Link key={n.href} href={n.href} data-testid={`link-nav-${n.label.toLowerCase().replace(" ", "-")}`}
+                className={cn("relative px-3 py-2 text-sm transition-colors hover:text-primary", loc === n.href && "text-primary after:absolute after:left-3 after:right-3 after:-bottom-0.5 after:h-px after:bg-accent")}>
+                {n.label}
+              </Link>
+            ))}
+          </nav>
+          <div className="ml-auto lg:ml-0 flex items-center gap-2">
+            <Link href="/admin" data-testid="link-admin" className="hidden sm:flex items-center gap-1.5 text-xs text-muted-foreground hover:text-primary px-2">
+              <LayoutDashboard className="h-4 w-4" /> Admin Portal
+            </Link>
+            <Link href="/reservations" data-testid="link-book-table" className="hidden sm:inline-flex h-9 items-center rounded-full border border-primary px-4 text-sm text-primary hover:bg-primary hover:text-primary-foreground transition-colors">Book a Table</Link>
+            <button onClick={() => setCartOpen(true)} data-testid="button-cart" className={cn("relative h-10 w-10 grid place-items-center rounded-full bg-primary text-primary-foreground transition-transform", bump && "scale-110")}>
+              <ShoppingBag className="h-4 w-4" />
+              {count > 0 && <span className="absolute -top-1 -right-1 h-5 min-w-5 px-1 rounded-full bg-accent text-accent-foreground text-[11px] font-bold grid place-items-center" data-testid="text-cart-count">{count}</span>}
+            </button>
+            <button className="lg:hidden p-2" onClick={() => setMobile((m) => !m)} data-testid="button-mobile-menu">{mobile ? <X /> : <MenuIcon />}</button>
+          </div>
+        </div>
+        {mobile && (
+          <div className="lg:hidden border-t bg-background px-4 py-4 space-y-1 rise">
+            <button onClick={() => setBranchPickerOpen(true)} className="w-full text-left flex items-center gap-2 rounded-lg border px-3 py-2 text-sm mb-2"><MapPin className="h-4 w-4 text-primary" />{branch?.name ?? "Select branch"}</button>
+            {NAV.map((n) => <Link key={n.href} href={n.href} className="block px-3 py-2 rounded-lg hover:bg-secondary">{n.label}</Link>)}
+            <Link href="/admin" className="block px-3 py-2 rounded-lg hover:bg-secondary text-muted-foreground">Admin Portal</Link>
+          </div>
+        )}
+      </header>
+      <main className="flex-1">{children}</main>
+      <footer className="bg-[hsl(38_45%_90%)] border-t mt-24">
+        <div className="mx-auto max-w-7xl px-4 py-14 grid gap-10 md:grid-cols-4">
+          <div className="md:col-span-2">
+            <div className="flex items-center gap-2"><Moon className="h-8 w-8 text-primary" /><span className="font-display text-3xl">Moon Grill</span></div>
+            <p className="mt-3 max-w-md text-sm text-muted-foreground leading-relaxed">Charcoal-fired Pakistani classics and continental grills, served from our kitchens in Zafarwal and Jassar, Narowal since the first coal was lit.</p>
+          </div>
+          <div>
+            <p className="text-xs uppercase tracking-[0.25em] text-primary mb-3">Visit</p>
+            <ul className="space-y-2 text-sm">{NAV.map((n) => <li key={n.href}><Link href={n.href} className="hover:text-primary">{n.label}</Link></li>)}</ul>
+          </div>
+          <div>
+            <p className="text-xs uppercase tracking-[0.25em] text-primary mb-3">Your branch</p>
+            {branch ? (
+              <div className="text-sm space-y-1.5 text-muted-foreground">
+                <p className="text-foreground font-medium">{branch.name}</p>
+                <p>{branch.address}</p><p>{branch.phone}</p><p>{branch.email}</p><p>{branch.openingHours}</p>
+              </div>
+            ) : <p className="text-sm text-muted-foreground">Select a branch to see details.</p>}
+          </div>
+        </div>
+        <div className="border-t"><div className="mx-auto max-w-7xl px-4 py-5 text-xs text-muted-foreground flex justify-between"><span>© {year} Moon Grill. All rights reserved.</span><span>Zafarwal · Jassar/Narowal</span></div></div>
+      </footer>
+      <BranchPicker />
+      <CartDrawer />
+    </div>
+  );
+}
+
+export function PageHead({ eyebrow, title, sub }: { eyebrow: string; title: string; sub?: string }) {
+  return (
+    <section className="relative overflow-hidden border-b bg-[radial-gradient(ellipse_at_top,hsl(39_78%_88%),transparent_70%)]">
+      <div className="mx-auto max-w-7xl px-4 py-14 sm:py-20 text-center">
+        <p className="rise text-xs uppercase tracking-[0.35em] text-primary">{eyebrow}</p>
+        <h1 className="rise font-display text-5xl sm:text-6xl mt-3" style={{ animationDelay: "80ms" }}>{title}</h1>
+        {sub && <p className="rise mt-4 text-muted-foreground max-w-xl mx-auto" style={{ animationDelay: "160ms" }}>{sub}</p>}
+        <div className="gold-rule w-40 mx-auto mt-6" />
+      </div>
+    </section>
+  );
+}

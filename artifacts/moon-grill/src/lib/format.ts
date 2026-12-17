@@ -1,0 +1,85 @@
+export function pkr(n: number | null | undefined): string {
+  const v = Math.round(Number(n ?? 0));
+  return `Rs. ${v.toLocaleString("en-PK")}`;
+}
+
+export function img(url: string | null | undefined, fallback = "/images/dish-mutton-karahi.jpg"): string {
+  if (!url) return fallback;
+  if (url.startsWith("/objects/")) return "/api/storage" + url;
+  return url;
+}
+
+export const STATUS_LABEL: Record<string, string> = {
+  pending: "Pending",
+  accepted: "Accepted",
+  preparing: "Preparing",
+  ready: "Ready",
+  dispatched: "Dispatched",
+  completed: "Completed",
+  cancelled: "Cancelled",
+};
+
+export const PAYMENT_LABEL: Record<string, string> = {
+  unpaid: "Unpaid",
+  receipt_submitted: "Receipt Submitted",
+  pending_verification: "Pending Verification",
+  verified: "Verified",
+  rejected: "Rejected",
+  refunded: "Refunded",
+};
+
+export const METHOD_LABEL: Record<string, string> = {
+  cod: "Cash on Delivery",
+  cash_at_restaurant: "Cash at Restaurant",
+  bank_transfer: "Bank Transfer",
+  qr_payment: "QR Payment",
+};
+
+export const TYPE_LABEL: Record<string, string> = {
+  delivery: "Delivery",
+  pickup: "Takeaway",
+  dine_in: "Dine-in",
+};
+
+export const STATUS_TONE: Record<string, string> = {
+  pending: "bg-amber-100 text-amber-900 border-amber-300",
+  accepted: "bg-sky-100 text-sky-900 border-sky-300",
+  preparing: "bg-orange-100 text-orange-900 border-orange-300",
+  ready: "bg-emerald-100 text-emerald-900 border-emerald-300",
+  dispatched: "bg-indigo-100 text-indigo-900 border-indigo-300",
+  completed: "bg-stone-200 text-stone-800 border-stone-300",
+  cancelled: "bg-rose-100 text-rose-900 border-rose-300",
+  unpaid: "bg-stone-100 text-stone-700 border-stone-300",
+  receipt_submitted: "bg-amber-100 text-amber-900 border-amber-300",
+  pending_verification: "bg-amber-100 text-amber-900 border-amber-300",
+  verified: "bg-emerald-100 text-emerald-900 border-emerald-300",
+  rejected: "bg-rose-100 text-rose-900 border-rose-300",
+  refunded: "bg-violet-100 text-violet-900 border-violet-300",
+  confirmed: "bg-emerald-100 text-emerald-900 border-emerald-300",
+  seated: "bg-sky-100 text-sky-900 border-sky-300",
+  no_show: "bg-rose-100 text-rose-900 border-rose-300",
+  available: "bg-emerald-100 text-emerald-900 border-emerald-300",
+  reserved: "bg-amber-100 text-amber-900 border-amber-300",
+  occupied: "bg-orange-100 text-orange-900 border-orange-300",
+  cleaning: "bg-sky-100 text-sky-900 border-sky-300",
+  unavailable: "bg-stone-200 text-stone-700 border-stone-300",
+};
+
+export function label(s: string): string {
+  return STATUS_LABEL[s] ?? PAYMENT_LABEL[s] ?? TYPE_LABEL[s] ?? s.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+export function uid(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+export function slugify(s: string): string {
+  return s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
+export function errMsg(e: unknown): string {
+  if (!e) return "Something went wrong";
+  const anyE = e as { data?: { error?: string }; message?: string };
+  return anyE?.data?.error ?? anyE?.message ?? "Something went wrong";
+}
