@@ -31,28 +31,28 @@ function Hero() {
   const s = slides[i % Math.max(1, slides.length)];
   return (
     <section className="relative">
-      <div className="mx-auto max-w-7xl px-4 pt-6 grid lg:grid-cols-[1fr_1.15fr] gap-8 items-center min-h-[72dvh]">
-        <div key={`t-${i}`} className="py-10">
-          <p className="rise text-xs uppercase tracking-[0.35em] text-primary">{s?.eyebrow ?? "Moon Grill"}</p>
-          <h1 className="rise font-display text-5xl sm:text-7xl leading-[0.95] mt-4" style={{ animationDelay: "90ms" }}>{s?.title ?? "Fire, patience, and a full moon."}</h1>
-          <p className="rise mt-6 text-lg text-muted-foreground max-w-md" style={{ animationDelay: "180ms" }}>{s?.subtitle ?? data?.settings.tagline}</p>
-          <div className="rise mt-8 flex flex-wrap gap-3" style={{ animationDelay: "260ms" }}>
-            <Link href={s?.ctaHref || "/menu"} data-testid="link-hero-cta" className="inline-flex h-12 items-center gap-2 rounded-full bg-primary px-7 text-primary-foreground hover:gap-3 transition-all">{s?.ctaLabel ?? "Order now"} <ArrowRight className="h-4 w-4" /></Link>
-            <Link href="/reservations" className="inline-flex h-12 items-center rounded-full border border-foreground/20 px-7 hover:border-primary hover:text-primary transition-colors">Reserve a table</Link>
+      <div className="mx-auto max-w-7xl px-4 pt-3 sm:pt-6 grid lg:grid-cols-[1fr_1.15fr] gap-5 lg:gap-8 items-center lg:min-h-[72dvh]">
+        <div key={`t-${i}`} className="py-2 sm:py-6 lg:py-10 order-2 lg:order-1">
+          <p className="rise text-[11px] sm:text-xs uppercase tracking-[0.3em] text-primary">{s?.eyebrow ?? "Moon Grill"}</p>
+          <h1 className="rise font-display text-3xl sm:text-6xl lg:text-7xl leading-[0.98] mt-2 sm:mt-4" style={{ animationDelay: "90ms" }}>{s?.title ?? "Fire, patience, and a full moon."}</h1>
+          <p className="rise mt-2.5 sm:mt-6 text-sm sm:text-lg text-muted-foreground max-w-md line-clamp-2 sm:line-clamp-none" style={{ animationDelay: "180ms" }}>{s?.subtitle ?? data?.settings.tagline}</p>
+          <div className="rise mt-4 sm:mt-8 flex flex-wrap gap-2.5 sm:gap-3" style={{ animationDelay: "260ms" }}>
+            <Link href={s?.ctaHref || "/menu"} data-testid="link-hero-cta" className="inline-flex h-10 sm:h-12 items-center gap-2 rounded-full bg-primary px-5 sm:px-7 text-sm sm:text-base text-primary-foreground hover:gap-3 transition-all">{s?.ctaLabel ?? "Order now"} <ArrowRight className="h-4 w-4" /></Link>
+            <Link href="/reservations" className="inline-flex h-10 sm:h-12 items-center rounded-full border border-foreground/20 px-4 sm:px-7 text-sm sm:text-base hover:border-primary hover:text-primary transition-colors">Reserve a table</Link>
           </div>
           {slides.length > 1 && (
-            <div className="mt-10 flex items-center gap-3">
+            <div className="mt-5 sm:mt-10 hidden sm:flex items-center gap-3">
               <button aria-label="Previous" data-testid="button-hero-prev" onClick={() => setI((x) => (x - 1 + slides.length) % slides.length)} className="h-9 w-9 rounded-full border grid place-items-center hover:border-primary"><ChevronLeft className="h-4 w-4" /></button>
               {slides.map((_, k) => <button key={k} aria-label={`Slide ${k + 1}`} onClick={() => setI(k)} className={cn("h-1 rounded-full transition-all", k === i ? "w-10 bg-primary" : "w-4 bg-foreground/20")} />)}
               <button aria-label="Next" data-testid="button-hero-next" onClick={() => setI((x) => (x + 1) % slides.length)} className="h-9 w-9 rounded-full border grid place-items-center hover:border-primary"><ChevronRight className="h-4 w-4" /></button>
             </div>
           )}
         </div>
-        <div className="relative h-[52dvh] lg:h-[68dvh] rounded-[2rem] overflow-hidden shadow-2xl shadow-[hsl(16_70%_45%/0.15)]">
-          <img key={`i-${i}`} src={img(s?.imageUrl, "/images/hero-karahi.jpg")} alt={s?.title ?? ""} className="kenburns absolute inset-0 h-full w-full object-cover" />
-          <div className="absolute left-5 bottom-5 rounded-2xl bg-card/90 backdrop-blur px-4 py-3 shadow-lg">
-            <p className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground">Over live coals</p>
-            <p className="font-display text-xl">Every order, cooked to call</p>
+        <div className="order-1 lg:order-2 relative h-48 sm:h-72 lg:h-[68dvh] rounded-2xl sm:rounded-[2rem] overflow-hidden shadow-xl shadow-[hsl(16_70%_45%/0.15)]">
+          <img key={`i-${i}`} src={img(s?.imageUrl, "/images/brand-bbq-feast.jpg")} alt={s?.title ?? ""} className="kenburns absolute inset-0 h-full w-full object-cover" />
+          <div className="absolute left-3 bottom-3 sm:left-5 sm:bottom-5 rounded-xl sm:rounded-2xl bg-card/90 backdrop-blur px-3 py-2 sm:px-4 sm:py-3 shadow-lg">
+            <p className="text-[9px] sm:text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Over live coals</p>
+            <p className="font-display text-base sm:text-xl leading-tight">Every order, cooked to call</p>
           </div>
         </div>
       </div>
@@ -70,28 +70,28 @@ function Categories() {
   const { data, isLoading } = useBranchMenu();
   const cats = (data?.categories ?? []).filter((c) => c.isPublished).sort((a, b) => a.sortOrder - b.sortOrder);
   return (
-    <section className="mx-auto max-w-7xl px-4 mt-24">
-      <div className="flex items-end justify-between gap-4 mb-8">
-        <div><p className="text-xs uppercase tracking-[0.3em] text-primary">The menu, in chapters</p><h2 className="font-display text-4xl sm:text-5xl mt-2">From the coals to the kunafa</h2></div>
-        <Link href="/menu" className="hidden sm:inline-flex items-center gap-1 text-sm text-primary hover:gap-2 transition-all">Full menu <ArrowRight className="h-4 w-4" /></Link>
+    <section className="mx-auto max-w-7xl px-4 mt-8 sm:mt-16 lg:mt-20">
+      <div className="flex items-end justify-between gap-4 mb-4 sm:mb-6">
+        <div><p className="text-[11px] sm:text-xs uppercase tracking-[0.28em] text-primary">Explore Menu</p><h2 className="font-display text-2xl sm:text-4xl lg:text-5xl mt-1">Browse by category</h2></div>
+        <Link href="/menu" className="inline-flex items-center gap-1 text-xs sm:text-sm font-medium text-primary hover:gap-2 transition-all">Full menu <ArrowRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" /></Link>
       </div>
-      <div className="flex gap-4 overflow-x-auto no-scrollbar pb-2 snap-x">
-        {isLoading && [0, 1, 2, 3, 4].map((k) => <Skeleton key={k} className="h-56 w-44 shrink-0 rounded-2xl" />)}
+      <div className="flex gap-3 sm:gap-4 overflow-x-auto no-scrollbar pb-2 snap-x">
+        {isLoading && [0, 1, 2, 3, 4].map((k) => <Skeleton key={k} className="h-32 sm:h-52 w-32 sm:w-48 shrink-0 rounded-2xl" />)}
         {cats.map((c, k) => {
           const first = data?.items.find((it) => it.categoryId === c.id);
           return (
             <Link key={c.id} href={`/menu?cat=${c.id}`} data-testid={`link-category-${c.id}`} style={{ animationDelay: `${k * 60}ms` }}
-              className="rise group snap-start shrink-0 w-44 sm:w-52">
-              <div className="h-56 rounded-2xl overflow-hidden relative bg-secondary">
+              className="rise group snap-start shrink-0 w-32 sm:w-48">
+              <div className="h-28 sm:h-48 rounded-2xl overflow-hidden relative bg-secondary">
                 <img src={img(c.imageUrl ?? first?.imageUrl)} alt={c.name} className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110" />
-                <div className="absolute inset-0 bg-gradient-to-t from-[hsl(22_28%_10%/0.65)] via-transparent" />
-                <p className="absolute bottom-3 left-4 right-4 font-display text-xl text-[hsl(40_60%_98%)]">{c.name}</p>
+                <div className="absolute inset-0 bg-gradient-to-t from-[hsl(22_28%_10%/0.7)] via-transparent" />
+                <p className="absolute bottom-2.5 left-3 right-3 font-display text-base sm:text-xl leading-tight text-[hsl(40_60%_98%)]">{c.name}</p>
               </div>
-              <p className="mt-2 text-xs text-muted-foreground">{data?.items.filter((it) => it.categoryId === c.id).length ?? 0} dishes</p>
+              <p className="mt-1.5 text-[11px] sm:text-xs text-muted-foreground">{data?.items.filter((it) => it.categoryId === c.id).length ?? 0} dishes</p>
             </Link>
           );
         })}
-        {!isLoading && cats.length === 0 && <p className="text-muted-foreground">Select a branch to explore its menu.</p>}
+        {!isLoading && cats.length === 0 && <p className="text-sm text-muted-foreground">Select a branch to explore its menu.</p>}
       </div>
     </section>
   );
@@ -153,28 +153,31 @@ function MenuPreview() {
   const [open, setOpen] = useState<CustomerMenuItem | null>(null);
   const items = (data?.items ?? []).filter((i) => i.isAvailable).sort((a, b) => Number(b.isFeatured) - Number(a.isFeatured) || Number(b.isPopular) - Number(a.isPopular)).slice(0, 8);
   return (
-    <section className="mx-auto max-w-7xl px-4 mt-28">
-      <div className="text-center mb-10">
-        <p className="text-xs uppercase tracking-[0.3em] text-primary">Tonight at {branch?.name ?? "Moon Grill"}</p>
-        <h2 className="font-display text-4xl sm:text-5xl mt-2">The house favourites</h2>
+    <section className="mx-auto max-w-7xl px-4 mt-10 sm:mt-20">
+      <div className="flex items-end justify-between gap-4 mb-5 sm:mb-8">
+        <div>
+          <p className="text-[11px] sm:text-xs uppercase tracking-[0.28em] text-primary">Order Now · {branch?.name ?? "Moon Grill"}</p>
+          <h2 className="font-display text-2xl sm:text-4xl lg:text-5xl mt-1">Popular dishes</h2>
+        </div>
+        <Link href="/menu" className="inline-flex items-center gap-1 text-xs sm:text-sm font-medium text-primary hover:gap-2 transition-all">See all <ArrowRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" /></Link>
       </div>
-      <div className="grid sm:grid-cols-2 gap-x-10 gap-y-2">
-        {isLoading && [0, 1, 2, 3].map((k) => <Skeleton key={k} className="h-24 rounded-xl" />)}
+      <div className="grid sm:grid-cols-2 gap-3 sm:gap-x-10 sm:gap-y-2">
+        {isLoading && [0, 1, 2, 3].map((k) => <Skeleton key={k} className="h-20 rounded-xl" />)}
         {items.map((it) => (
-          <button key={it.id} onClick={() => setOpen(it)} data-testid={`button-preview-${it.id}`} className="group flex items-center gap-4 text-left py-4 border-b border-dashed">
-            <img src={img(it.imageUrl)} alt="" className="h-16 w-16 rounded-full object-cover ring-2 ring-accent/40 group-hover:ring-primary transition" />
+          <button key={it.id} onClick={() => setOpen(it)} data-testid={`button-preview-${it.id}`} className="group flex items-center gap-3.5 text-left p-2.5 sm:p-0 sm:py-4 rounded-xl sm:rounded-none border sm:border-0 sm:border-b sm:border-dashed bg-card sm:bg-transparent">
+            <img src={img(it.imageUrl)} alt="" className="h-16 w-16 rounded-xl sm:rounded-full object-cover ring-2 ring-accent/40 group-hover:ring-primary transition shrink-0" />
             <div className="flex-1 min-w-0">
-              <div className="flex items-baseline gap-2">
-                <span className="font-display text-xl truncate group-hover:text-primary transition-colors">{it.name}</span>
-                <span className="flex-1 border-b border-dotted border-foreground/25 translate-y-[-4px]" />
-                <span className="font-semibold text-primary whitespace-nowrap">{pkr(it.variants[0]?.price ?? it.price)}</span>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-display text-lg sm:text-xl truncate group-hover:text-primary transition-colors">{it.name}</span>
+                <span className="hidden sm:inline flex-1 border-b border-dotted border-foreground/25 translate-y-[-4px]" />
+                <span className="font-semibold text-sm sm:text-base text-primary whitespace-nowrap">{pkr(it.variants[0]?.price ?? it.price)}</span>
               </div>
-              <p className="text-sm text-muted-foreground line-clamp-1">{it.description}</p>
+              <p className="text-xs sm:text-sm text-muted-foreground line-clamp-1 mt-0.5">{it.description}</p>
             </div>
           </button>
         ))}
       </div>
-      <div className="text-center mt-10"><Link href="/menu" className="inline-flex h-11 items-center gap-2 rounded-full border border-primary px-6 text-primary hover:bg-primary hover:text-primary-foreground transition-colors">See the full menu <ArrowRight className="h-4 w-4" /></Link></div>
+      <div className="text-center mt-6 sm:mt-10"><Link href="/menu" className="inline-flex h-10 sm:h-11 items-center gap-2 rounded-full bg-primary sm:bg-transparent text-primary-foreground sm:text-primary border border-primary px-6 text-sm font-medium sm:hover:bg-primary sm:hover:text-primary-foreground transition-colors">See the full menu <ArrowRight className="h-4 w-4" /></Link></div>
       <ItemCustomizer item={open} open={!!open} onOpenChange={(v) => !v && setOpen(null)} onAdd={(l) => {
         if (!branchId) return;
         addLine({ ...l, branchId });
@@ -310,27 +313,27 @@ function BrandShowcase() {
     },
   ];
   return (
-    <section className="mx-auto max-w-7xl px-4 mt-24">
-      <div className="flex items-end justify-between gap-4 mb-8">
+    <section className="mx-auto max-w-7xl px-4 mt-14 sm:mt-24">
+      <div className="flex items-end justify-between gap-4 mb-5 sm:mb-8">
         <div>
-          <p className="text-xs uppercase tracking-[0.3em] text-primary">Moon Grill Family Restaurant</p>
-          <h2 className="font-display text-4xl sm:text-5xl mt-2">Crafted for the table & takeaway</h2>
+          <p className="text-[11px] sm:text-xs uppercase tracking-[0.28em] text-primary">Moon Grill Family Restaurant</p>
+          <h2 className="font-display text-2xl sm:text-4xl lg:text-5xl mt-1">Crafted for the table & takeaway</h2>
         </div>
         <Link href="/menu" className="hidden sm:inline-flex items-center gap-1 text-sm text-primary hover:gap-2 transition-all">
           Order online <ArrowRight className="h-4 w-4" />
         </Link>
       </div>
-      <div className="grid md:grid-cols-3 gap-6">
+      <div className="flex md:grid md:grid-cols-3 gap-4 sm:gap-6 overflow-x-auto no-scrollbar snap-x pb-2">
         {cards.map((c) => (
-          <article key={c.title} className="group rounded-2xl overflow-hidden border bg-card flex flex-col">
-            <div className="h-64 overflow-hidden bg-secondary">
+          <article key={c.title} className="group snap-start shrink-0 w-[82vw] sm:w-[320px] md:w-auto rounded-2xl overflow-hidden border bg-card flex flex-col">
+            <div className="h-48 sm:h-64 overflow-hidden bg-secondary">
               <img src={c.img} alt={c.title} className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-700" />
             </div>
-            <div className="p-6 flex-1 flex flex-col">
-              <p className="text-[11px] uppercase tracking-[0.25em] text-primary font-medium">{c.eyebrow}</p>
-              <h3 className="font-display text-2xl mt-2">{c.title}</h3>
-              <p className="text-sm text-muted-foreground mt-2 flex-1">{c.desc}</p>
-              <Link href={c.href} className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:gap-2.5 transition-all">
+            <div className="p-4 sm:p-6 flex-1 flex flex-col">
+              <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.25em] text-primary font-medium">{c.eyebrow}</p>
+              <h3 className="font-display text-xl sm:text-2xl mt-1.5">{c.title}</h3>
+              <p className="text-xs sm:text-sm text-muted-foreground mt-1.5 flex-1">{c.desc}</p>
+              <Link href={c.href} className="mt-3 sm:mt-4 inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-primary hover:gap-2.5 transition-all">
                 {c.cta} <ArrowRight className="h-4 w-4" />
               </Link>
             </div>
@@ -345,11 +348,11 @@ export default function Home() {
   return (
     <SiteLayout>
       <Hero />
-      <BrandShowcase />
       <Categories />
+      <MenuPreview />
+      <BrandShowcase />
       <Story />
       <Special />
-      <MenuPreview />
       <Strengths />
       <Testimonials />
       <Events />

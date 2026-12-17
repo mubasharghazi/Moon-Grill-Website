@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/compone
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ShoppingBag, MapPin, Phone, Clock, Menu as MenuIcon, X, Minus, Plus, Trash2, Navigation, LayoutDashboard, ChevronDown } from "lucide-react";
+import { ShoppingBag, MapPin, Phone, Clock, Menu as MenuIcon, X, Minus, Plus, Trash2, Navigation, LayoutDashboard, ChevronDown, Home as HomeIcon, UtensilsCrossed, Search as TrackIcon } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { img, pkr } from "@/lib/format";
 import { Moon } from "@/components/pill";
@@ -40,8 +40,10 @@ function BranchPicker() {
   const [locating, setLocating] = useState(false);
 
   useEffect(() => {
-    if (!branchId && branches && branches.length) setBranchPickerOpen(true);
-  }, [branchId, branches, setBranchPickerOpen]);
+    if (!branchId && branches && branches.length) {
+      setBranchId(branches[0].id);
+    }
+  }, [branchId, branches, setBranchId]);
 
   function locate() {
     if (!navigator.geolocation || !branches) return;
@@ -183,10 +185,13 @@ export function SiteLayout({ children }: { children: ReactNode }) {
   useEffect(() => { setMobile(false); window.scrollTo(0, 0); }, [loc]);
 
   const year = useMemo(() => new Date().getFullYear(), []);
+  const shortBranchName = branch
+    ? branch.name.replace(/^Moon Grill(\s+Family Restaurant)?\s*[—–-]\s*/i, "")
+    : "Select branch";
 
   return (
-    <div className="min-h-[100dvh] flex flex-col bg-background grain">
-      <div className="bg-[hsl(22_28%_13%)] text-[hsl(40_50%_90%)] text-xs">
+    <div className="min-h-[100dvh] flex flex-col bg-background grain pb-16 lg:pb-0">
+      <div className="hidden sm:block bg-[hsl(22_28%_13%)] text-[hsl(40_50%_90%)] text-xs">
         <div className="mx-auto max-w-7xl px-4 py-2 flex items-center justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">
             {branch ? (
@@ -200,12 +205,25 @@ export function SiteLayout({ children }: { children: ReactNode }) {
           {branch && <span className={cn("shrink-0 font-semibold", branch.isOpen ? "text-emerald-300" : "text-rose-300")}>{branch.isOpen ? (branch.acceptingOrders ? "Open · taking orders" : "Open · orders paused") : "Closed now"}</span>}
         </div>
       </div>
-      <header className={cn("sticky top-0 z-40 transition-all", scrolled ? "bg-background/90 backdrop-blur border-b shadow-sm" : "bg-background")}>
-        <div className="mx-auto max-w-7xl px-4 h-16 flex items-center gap-4">
-          <Link href="/" className="flex items-center gap-2.5 shrink-0" data-testid="link-logo">
-            <Moon className="h-11 w-auto" />
-            <span className="font-display text-2xl leading-none hidden sm:inline">Moon Grill</span>
+      <header className={cn("sticky top-0 z-40 transition-all", scrolled ? "bg-background/95 backdrop-blur border-b shadow-sm" : "bg-background border-b sm:border-b-0")}>
+        <div className="mx-auto max-w-7xl px-3 sm:px-4 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
+          <Link href="/" className="flex items-center gap-2 shrink-0" data-testid="link-logo">
+            <Moon className="h-9 sm:h-11 w-auto" />
+            <span className="font-display text-2xl leading-none hidden md:inline">Moon Grill</span>
           </Link>
+
+          {/* Mobile Center Branch Name Pill (between logo and cart/menu icons) */}
+          <button
+            onClick={() => setBranchPickerOpen(true)}
+            data-testid="button-switch-branch-mobile"
+            className="flex md:hidden items-center justify-center gap-1 rounded-full border border-primary/30 bg-card px-3 py-1.5 text-xs font-semibold text-foreground shadow-sm max-w-[54vw] min-w-0"
+          >
+            <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
+            <span className="truncate">{shortBranchName}</span>
+            <ChevronDown className="h-3 w-3 text-muted-foreground shrink-0" />
+          </button>
+
+          {/* Desktop Branch Picker */}
           <button onClick={() => setBranchPickerOpen(true)} data-testid="button-switch-branch"
             className="hidden md:flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs hover:border-primary transition-colors max-w-[220px]">
             <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
@@ -220,16 +238,16 @@ export function SiteLayout({ children }: { children: ReactNode }) {
               </Link>
             ))}
           </nav>
-          <div className="ml-auto lg:ml-0 flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <Link href="/admin" data-testid="link-admin" className="hidden sm:flex items-center gap-1.5 text-xs text-muted-foreground hover:text-primary px-2">
               <LayoutDashboard className="h-4 w-4" /> Admin Portal
             </Link>
             <Link href="/reservations" data-testid="link-book-table" className="hidden sm:inline-flex h-9 items-center rounded-full border border-primary px-4 text-sm text-primary hover:bg-primary hover:text-primary-foreground transition-colors">Book a Table</Link>
-            <button onClick={() => setCartOpen(true)} data-testid="button-cart" className={cn("relative h-10 w-10 grid place-items-center rounded-full bg-primary text-primary-foreground transition-transform", bump && "scale-110")}>
+            <button onClick={() => setCartOpen(true)} data-testid="button-cart" className={cn("relative h-9 w-9 sm:h-10 sm:w-10 grid place-items-center rounded-full bg-primary text-primary-foreground transition-transform", bump && "scale-110")}>
               <ShoppingBag className="h-4 w-4" />
               {count > 0 && <span className="absolute -top-1 -right-1 h-5 min-w-5 px-1 rounded-full bg-accent text-accent-foreground text-[11px] font-bold grid place-items-center" data-testid="text-cart-count">{count}</span>}
             </button>
-            <button className="lg:hidden p-2" onClick={() => setMobile((m) => !m)} data-testid="button-mobile-menu">{mobile ? <X /> : <MenuIcon />}</button>
+            <button className="lg:hidden p-1.5" onClick={() => setMobile((m) => !m)} data-testid="button-mobile-menu">{mobile ? <X className="h-5 w-5" /> : <MenuIcon className="h-5 w-5" />}</button>
           </div>
         </div>
         {mobile && (
@@ -263,6 +281,29 @@ export function SiteLayout({ children }: { children: ReactNode }) {
         </div>
         <div className="border-t"><div className="mx-auto max-w-7xl px-4 py-5 text-xs text-muted-foreground flex justify-between"><span>© {year} Moon Grill. All rights reserved.</span><span>Zafarwal · Jassar/Narowal</span></div></div>
       </footer>
+      {/* Mobile Sticky Bottom App Navigation */}
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-card/95 backdrop-blur border-t px-2 py-1.5 grid grid-cols-4 gap-1 shadow-[0_-4px_20px_rgba(0,0,0,0.06)]">
+        <Link href="/" className={cn("flex flex-col items-center justify-center py-1 rounded-xl text-[11px] font-medium", loc === "/" ? "text-primary bg-primary/10" : "text-muted-foreground")}>
+          <HomeIcon className="h-4 w-4 mb-0.5" />
+          Home
+        </Link>
+        <Link href="/menu" className={cn("flex flex-col items-center justify-center py-1 rounded-xl text-[11px] font-medium", loc.startsWith("/menu") ? "text-primary bg-primary/10" : "text-muted-foreground")}>
+          <UtensilsCrossed className="h-4 w-4 mb-0.5" />
+          Menu
+        </Link>
+        <button onClick={() => setCartOpen(true)} className="relative flex flex-col items-center justify-center py-1 rounded-xl text-[11px] font-medium text-muted-foreground">
+          <div className="relative">
+            <ShoppingBag className="h-4 w-4 mb-0.5" />
+            {count > 0 && <span className="absolute -top-1.5 -right-2.5 h-4 min-w-4 px-1 rounded-full bg-primary text-primary-foreground text-[10px] font-bold grid place-items-center">{count}</span>}
+          </div>
+          Cart
+        </button>
+        <Link href="/track" className={cn("flex flex-col items-center justify-center py-1 rounded-xl text-[11px] font-medium", loc.startsWith("/track") ? "text-primary bg-primary/10" : "text-muted-foreground")}>
+          <TrackIcon className="h-4 w-4 mb-0.5" />
+          Track
+        </Link>
+      </nav>
+
       <BranchPicker />
       <CartDrawer />
     </div>
@@ -272,11 +313,11 @@ export function SiteLayout({ children }: { children: ReactNode }) {
 export function PageHead({ eyebrow, title, sub }: { eyebrow: string; title: string; sub?: string }) {
   return (
     <section className="relative overflow-hidden border-b bg-[radial-gradient(ellipse_at_top,hsl(39_78%_88%),transparent_70%)]">
-      <div className="mx-auto max-w-7xl px-4 py-14 sm:py-20 text-center">
-        <p className="rise text-xs uppercase tracking-[0.35em] text-primary">{eyebrow}</p>
-        <h1 className="rise font-display text-5xl sm:text-6xl mt-3" style={{ animationDelay: "80ms" }}>{title}</h1>
-        {sub && <p className="rise mt-4 text-muted-foreground max-w-xl mx-auto" style={{ animationDelay: "160ms" }}>{sub}</p>}
-        <div className="gold-rule w-40 mx-auto mt-6" />
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:py-16 text-center">
+        <p className="rise text-[11px] sm:text-xs uppercase tracking-[0.3em] text-primary">{eyebrow}</p>
+        <h1 className="rise font-display text-3xl sm:text-6xl mt-1.5 sm:mt-3" style={{ animationDelay: "80ms" }}>{title}</h1>
+        {sub && <p className="rise mt-2 sm:mt-4 text-xs sm:text-base text-muted-foreground max-w-xl mx-auto line-clamp-2 sm:line-clamp-none" style={{ animationDelay: "160ms" }}>{sub}</p>}
+        <div className="gold-rule w-28 sm:w-40 mx-auto mt-3 sm:mt-6" />
       </div>
     </section>
   );
