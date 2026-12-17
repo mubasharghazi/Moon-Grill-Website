@@ -202,9 +202,9 @@ export function SiteLayout({ children }: { children: ReactNode }) {
       </div>
       <header className={cn("sticky top-0 z-40 transition-all", scrolled ? "bg-background/90 backdrop-blur border-b shadow-sm" : "bg-background")}>
         <div className="mx-auto max-w-7xl px-4 h-16 flex items-center gap-4">
-          <Link href="/" className="flex items-center gap-2 shrink-0" data-testid="link-logo">
-            <Moon className="h-8 w-8 text-primary" />
-            <span className="font-display text-2xl leading-none">Moon Grill</span>
+          <Link href="/" className="flex items-center gap-2.5 shrink-0" data-testid="link-logo">
+            <Moon className="h-11 w-auto" />
+            <span className="font-display text-2xl leading-none hidden sm:inline">Moon Grill</span>
           </Link>
           <button onClick={() => setBranchPickerOpen(true)} data-testid="button-switch-branch"
             className="hidden md:flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs hover:border-primary transition-colors max-w-[220px]">
@@ -244,7 +244,7 @@ export function SiteLayout({ children }: { children: ReactNode }) {
       <footer className="bg-[hsl(38_45%_90%)] border-t mt-24">
         <div className="mx-auto max-w-7xl px-4 py-14 grid gap-10 md:grid-cols-4">
           <div className="md:col-span-2">
-            <div className="flex items-center gap-2"><Moon className="h-8 w-8 text-primary" /><span className="font-display text-3xl">Moon Grill</span></div>
+            <div className="flex items-center gap-3"><Moon className="h-14 w-auto" /><span className="font-display text-3xl">Moon Grill</span></div>
             <p className="mt-3 max-w-md text-sm text-muted-foreground leading-relaxed">Charcoal-fired Pakistani classics and continental grills, served from our kitchens in Zafarwal and Jassar, Narowal since the first coal was lit.</p>
           </div>
           <div>

@@ -25,6 +25,44 @@ export default function RolesPage() {
   const [draftDesc, setDraftDesc] = useState("");
   const [showCreate, setShowCreate] = useState(false);
   const [newRole, setNewRole] = useState({ name: "", description: "", permissions: ["dashboard.view"] as string[] });
+  const [showCreateUser, setShowCreateUser] = useState(false);
+  const [newUser, setNewUser] = useState({ username: "", fullName: "", password: "", roleId: "" });
+  const [resetPwdUser, setResetPwdUser] = useState<{ id: number; username: string } | null>(null);
+  const [newPassword, setNewPassword] = useState("");
+
+  const { data: staffUsers = [] } = useQuery({
+    queryKey: ["auth", "users"],
+    queryFn: erpApi.listStaffUsers,
+  });
+
+  const createStaffUser = useMutation({
+    mutationFn: () =>
+      erpApi.createStaffUser({
+        username: newUser.username,
+        fullName: newUser.fullName,
+        password: newUser.password,
+        roleId: Number(newUser.roleId),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["auth", "users"] });
+      setShowCreateUser(false);
+      setNewUser({ username: "", fullName: "", password: "", roleId: "" });
+      toast({ title: "Staff login account created" });
+    },
+    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+  });
+
+  const updateStaffUser = useMutation({
+    mutationFn: ({ id, roleId, password }: { id: number; roleId?: number; password?: string }) =>
+      erpApi.updateStaffUser(id, { roleId, password }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["auth", "users"] });
+      setResetPwdUser(null);
+      setNewPassword("");
+      toast({ title: "Staff login updated" });
+    },
+    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+  });
 
   const selectedRole: RoleRecord | null = roles.find((r) => r.id === selectedId) ?? roles[0] ?? null;
 
@@ -274,6 +312,118 @@ export default function RolesPage() {
               </div>
             </Panel>
           )}
+        </div>
+      )}
+
+      {/* Staff Login Accounts Management (Owner & Super Admin) */}
+      <Panel
+        className="mt-6"
+        title="Staff Login Accounts & Role Credentials"
+        action={
+          <button
+            onClick={() => setShowCreateUser(true)}
+            className="inline-flex items-center gap-1 rounded-md bg-primary text-primary-foreground px-3 py-1.5 text-xs font-medium"
+          >
+            <Plus className="h-3.5 w-3.5" /> Add Staff Login
+          </button>
+        }
+      >
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-muted/50 text-muted-foreground border-b">
+              <tr>
+                <th className="px-4 py-3">Username</th>
+                <th className="px-4 py-3">Staff Name</th>
+                <th className="px-4 py-3">Assigned Role</th>
+                <th className="px-4 py-3">Access Scope</th>
+                <th className="px-4 py-3 text-right">Password</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {staffUsers.map((u) => (
+                <tr key={u.id} className="hover:bg-muted/30">
+                  <td className="px-4 py-3 font-mono font-semibold">{u.username}</td>
+                  <td className="px-4 py-3">{u.fullName}</td>
+                  <td className="px-4 py-3">
+                    <select
+                      value={u.roleId}
+                      onChange={(e) => updateStaffUser.mutate({ id: u.id, roleId: Number(e.target.value) })}
+                      className="rounded-md border bg-background px-2 py-1 text-xs"
+                    >
+                      {roles.map((r) => (
+                        <option key={r.id} value={r.id}>{r.name}</option>
+                      ))}
+                    </select>
+                  </td>
+                  <td className="px-4 py-3">
+                    {u.roleSlug === "super-admin" || u.roleSlug === "owner" ? (
+                      <span className="rounded-full bg-emerald-100 text-emerald-800 px-2.5 py-0.5 text-[11px] font-medium">
+                        Full Control + Switch Any Role
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-muted text-muted-foreground px-2.5 py-0.5 text-[11px]">
+                        Own Role Modules Only
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    <button
+                      onClick={() => { setResetPwdUser({ id: u.id, username: u.username }); setNewPassword(""); }}
+                      className="rounded-md border px-2.5 py-1 text-[11px] hover:border-primary hover:text-primary"
+                    >
+                      Reset Password
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+
+      {/* Add Staff Login Modal */}
+      {showCreateUser && (
+        <div className="fixed inset-0 z-50 bg-foreground/40 flex items-center justify-center p-4">
+          <div className="bg-card rounded-2xl border max-w-md w-full p-6 shadow-xl">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="font-display text-2xl">Add Staff Login</h3>
+              <button onClick={() => setShowCreateUser(false)}><X className="h-5 w-5" /></button>
+            </div>
+            <div className="space-y-3 text-xs">
+              <input placeholder="Username (e.g. nightmanager) *" value={newUser.username} onChange={(e) => setNewUser({ ...newUser, username: e.target.value })} className="w-full rounded-lg border px-3 py-2 bg-background" />
+              <input placeholder="Full Name *" value={newUser.fullName} onChange={(e) => setNewUser({ ...newUser, fullName: e.target.value })} className="w-full rounded-lg border px-3 py-2 bg-background" />
+              <input type="password" placeholder="Password (min 4 chars) *" value={newUser.password} onChange={(e) => setNewUser({ ...newUser, password: e.target.value })} className="w-full rounded-lg border px-3 py-2 bg-background" />
+              <select value={newUser.roleId} onChange={(e) => setNewUser({ ...newUser, roleId: e.target.value })} className="w-full rounded-lg border px-3 py-2 bg-background">
+                <option value="">Assign Role *</option>
+                {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+              </select>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button onClick={() => setShowCreateUser(false)} className="rounded-lg border px-4 py-2 text-xs">Cancel</button>
+              <button disabled={!newUser.username || !newUser.fullName || newUser.password.length < 4 || !newUser.roleId} onClick={() => createStaffUser.mutate()} className="rounded-lg bg-primary text-primary-foreground px-4 py-2 text-xs font-medium disabled:opacity-50">
+                Create Account
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Reset Password Modal */}
+      {resetPwdUser && (
+        <div className="fixed inset-0 z-50 bg-foreground/40 flex items-center justify-center p-4">
+          <div className="bg-card rounded-2xl border max-w-sm w-full p-6 shadow-xl">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="font-display text-2xl">Reset Password — @{resetPwdUser.username}</h3>
+              <button onClick={() => setResetPwdUser(null)}><X className="h-5 w-5" /></button>
+            </div>
+            <input type="password" placeholder="New password (min 4 chars)" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="w-full rounded-lg border px-3 py-2 text-xs bg-background" />
+            <div className="mt-4 flex justify-end gap-2">
+              <button onClick={() => setResetPwdUser(null)} className="rounded-lg border px-4 py-2 text-xs">Cancel</button>
+              <button disabled={newPassword.length < 4} onClick={() => updateStaffUser.mutate({ id: resetPwdUser.id, password: newPassword })} className="rounded-lg bg-primary text-primary-foreground px-4 py-2 text-xs font-medium disabled:opacity-50">
+                Update Password
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

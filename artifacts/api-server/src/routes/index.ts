@@ -10,6 +10,8 @@ import purchasingRouter from "./purchasing";
 import hrRouter from "./hr";
 import financeRouter from "./finance";
 import rolesRouter from "./roles";
+import authRouter from "./auth";
+import billingRouter from "./billing";
 
 const router: IRouter = Router();
 
@@ -24,5 +26,7 @@ router.use(purchasingRouter);
 router.use(hrRouter);
 router.use(financeRouter);
 router.use(rolesRouter);
+router.use(authRouter);
+router.use(billingRouter);
 
 export default router;

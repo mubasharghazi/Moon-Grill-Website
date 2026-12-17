@@ -11,9 +11,10 @@ export function Pill({ value, className }: { value: string; className?: string }
 
 export function Moon({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 32 32" className={className} aria-hidden>
-      <circle cx="16" cy="16" r="15" fill="none" stroke="currentColor" strokeWidth="1.2" opacity=".5" />
-      <path d="M20.5 6.5a10 10 0 1 0 5 13.6A8 8 0 0 1 20.5 6.5Z" fill="currentColor" />
-    </svg>
+    <img
+      src="/images/moon-grill-logo.png"
+      alt="Moon Grill Family Restaurant Logo"
+      className={cn("object-contain select-none", className)}
+    />
   );
 }

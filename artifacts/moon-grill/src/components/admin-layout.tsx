@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useListBranches } from "@workspace/api-client-react";
 import {
   LayoutDashboard,
@@ -21,6 +21,9 @@ import {
   Wallet,
   ShieldCheck,
   Lock,
+  Receipt,
+  LogOut,
+  KeyRound,
 } from "lucide-react";
 import { useAdminScope } from "@/lib/store";
 import { erpApi } from "@/lib/erp-api";
@@ -38,6 +41,7 @@ interface NavItem {
 const NAV: NavItem[] = [
   { href: "/admin", l: "Dashboard", i: LayoutDashboard, perm: "dashboard.view", group: "Operations" },
   { href: "/admin/orders", l: "Orders", i: ClipboardList, perm: "orders.view", group: "Operations" },
+  { href: "/admin/billing", l: "Order Billing", i: Receipt, perm: "orders.view", group: "Operations" },
   { href: "/admin/pos", l: "POS Terminal", i: Calculator, perm: "pos.use", group: "Operations" },
   { href: "/admin/kitchen", l: "Kitchen Display", i: ChefHat, perm: "kitchen.view", group: "Operations" },
   { href: "/admin/reservations", l: "Floor & Bookings", i: CalendarDays, perm: "reservations.manage", group: "Operations" },
@@ -57,6 +61,103 @@ const NAV: NavItem[] = [
 
 const GROUPS = ["Operations", "ERP & Supply", "Team & Finance", "Brand & Control"];
 
+function StaffLoginGate() {
+  const qc = useQueryClient();
+  const [, nav] = useLocation();
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const login = useMutation({
+    mutationFn: () => erpApi.authLogin(username, password),
+    onSuccess: (res) => {
+      setError(null);
+      qc.invalidateQueries({ queryKey: ["auth", "me"] });
+      qc.invalidateQueries({ queryKey: ["erp", "roles"] });
+      // Redirect non-super/owner users to their first permitted screen if dashboard.view is not granted
+      const perms = new Set(res.user.permissions);
+      if (!res.user.canSwitchRoles && !perms.has("dashboard.view")) {
+        const firstAllowed = NAV.find((n) => perms.has(n.perm));
+        if (firstAllowed) nav(firstAllowed.href);
+      }
+    },
+    onError: (e: Error) => setError(e.message),
+  });
+
+  return (
+    <div className="min-h-[100dvh] flex items-center justify-center bg-[hsl(40_38%_95%)] p-4">
+      <div className="w-full max-w-md rounded-3xl border bg-card p-8 shadow-xl">
+        <div className="text-center">
+          <Moon className="h-20 w-auto mx-auto" />
+          <p className="text-[11px] uppercase tracking-[0.28em] text-primary font-semibold mt-4">
+            Moon Grill Family Restaurant
+          </p>
+          <h1 className="font-display text-3xl mt-1">Staff & Admin Sign In</h1>
+          <p className="text-xs text-muted-foreground mt-1.5">
+            Sign in with your assigned role credentials. Only Owner and Super Admin can switch across all dashboards.
+          </p>
+        </div>
+
+        <form
+          className="mt-6 space-y-4 text-xs"
+          onSubmit={(e) => {
+            e.preventDefault();
+            login.mutate();
+          }}
+        >
+          <div>
+            <label className="block font-medium mb-1">Username</label>
+            <input
+              type="text"
+              required
+              autoFocus
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="e.g. owner, superadmin, manager, cashier, chef..."
+              data-testid="input-login-username"
+              className="w-full rounded-xl border bg-background px-3.5 py-2.5 text-sm outline-none focus:border-primary"
+            />
+          </div>
+          <div>
+            <label className="block font-medium mb-1">Password</label>
+            <input
+              type="password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Enter your role password"
+              data-testid="input-login-password"
+              className="w-full rounded-xl border bg-background px-3.5 py-2.5 text-sm outline-none focus:border-primary"
+            />
+          </div>
+
+          {error && (
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+              {error}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={login.isPending}
+            data-testid="button-login-submit"
+            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-primary text-primary-foreground py-3 text-sm font-semibold hover:opacity-95 disabled:opacity-50"
+          >
+            <KeyRound className="h-4 w-4" /> {login.isPending ? "Signing in..." : "Sign In to Dashboard"}
+          </button>
+        </form>
+
+        <div className="mt-6 pt-4 border-t flex items-center justify-between text-xs text-muted-foreground">
+          <span>Protected Role-Based Access</span>
+          <Link href="/" className="text-primary hover:underline inline-flex items-center gap-1">
+            Back to Website <ArrowUpRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function AdminLayout({
   title,
   actions,
@@ -70,38 +171,75 @@ export function AdminLayout({
   requireBranch?: boolean;
   requiredPermission?: string;
 }) {
-  const [loc] = useLocation();
+  const [loc, nav] = useLocation();
+  const qc = useQueryClient();
   const { scope, setScope, activeRoleSlug, setActiveRoleSlug } = useAdminScope();
   const { data: branches } = useListBranches();
+  const { data: authData, isLoading: authLoading } = useQuery({
+    queryKey: ["auth", "me"],
+    queryFn: erpApi.authMe,
+  });
   const { data: rolesData } = useQuery({
     queryKey: ["erp", "roles"],
     queryFn: erpApi.getRoles,
+    enabled: Boolean(authData?.authenticated),
   });
   const [open, setOpen] = useState(false);
 
+  const logout = useMutation({
+    mutationFn: erpApi.authLogout,
+    onSuccess: () => {
+      setActiveRoleSlug("super-admin");
+      qc.invalidateQueries({ queryKey: ["auth", "me"] });
+    },
+  });
+
+  if (authLoading) {
+    return (
+      <div className="min-h-[100dvh] grid place-items-center bg-[hsl(40_38%_95%)] text-sm text-muted-foreground">
+        Verifying Moon Grill session...
+      </div>
+    );
+  }
+
+  if (!authData?.authenticated || !authData.user) {
+    return <StaffLoginGate />;
+  }
+
+  const user = authData.user;
   const roles = rolesData?.roles ?? [];
-  const activeRole = roles.find((r) => r.slug === activeRoleSlug) ?? roles[0] ?? null;
-  const activePermissions = new Set(activeRole?.permissions ?? []);
+
+  // ONLY Owner and Super Admin can preview/switch into any role dashboard.
+  // All other roles are strictly locked to their own assigned role & permissions.
+  const canSwitch = user.canSwitchRoles;
+  const previewRole = canSwitch
+    ? roles.find((r) => r.slug === activeRoleSlug) ?? roles.find((r) => r.slug === user.roleSlug) ?? null
+    : roles.find((r) => r.id === user.roleId) ?? null;
+
+  const effectiveRoleSlug = previewRole?.slug ?? user.roleSlug;
+  const effectiveRoleName = previewRole?.name ?? user.roleName;
+  const effectivePermissions = new Set(previewRole?.permissions ?? user.permissions);
 
   const hasPerm = (perm?: string) => {
-    if (!perm || !activeRole) return true;
-    if (activeRole.slug === "super-admin" || activeRole.slug === "owner") return true;
-    return activePermissions.has(perm);
+    if (!perm) return true;
+    if (effectiveRoleSlug === "super-admin" || effectiveRoleSlug === "owner") return true;
+    return effectivePermissions.has(perm);
   };
 
   const allowedOnCurrentPage = hasPerm(requiredPermission);
+  const firstPermittedNav = NAV.find((n) => hasPerm(n.perm));
 
   const side = (
     <aside className="w-64 shrink-0 bg-sidebar border-r h-full flex flex-col">
-      <div className="h-16 px-5 flex items-center gap-2 border-b">
-        <Moon className="h-7 w-7 text-primary" />
-        <div className="leading-tight">
-          <p className="font-display text-xl">Moon Grill</p>
-          <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Operations RMS</p>
+      <div className="h-16 px-4 flex items-center gap-2.5 border-b">
+        <Moon className="h-10 w-auto shrink-0" />
+        <div className="leading-tight min-w-0">
+          <p className="font-display text-lg truncate">Moon Grill</p>
+          <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Operations RMS</p>
         </div>
       </div>
 
-      {/* Branch Scope + Active Role Switcher */}
+      {/* Branch Scope + Role Control (Switcher ONLY for Owner & Super Admin) */}
       <div className="p-3 border-b space-y-2.5 bg-card/40">
         <div>
           <p className="text-[10px] uppercase tracking-widest text-muted-foreground px-1 mb-1">Branch Scope</p>
@@ -120,30 +258,37 @@ export function AdminLayout({
           </select>
         </div>
 
-        <div>
-          <div className="flex items-center justify-between px-1 mb-1">
-            <p className="text-[10px] uppercase tracking-widest text-muted-foreground">Active Role</p>
-            <Link href="/admin/roles" className="text-[10px] text-primary hover:underline">
-              Manage
-            </Link>
+        {canSwitch ? (
+          <div>
+            <div className="flex items-center justify-between px-1 mb-1">
+              <p className="text-[10px] uppercase tracking-widest text-muted-foreground">Preview Any Role</p>
+              <Link href="/admin/roles" className="text-[10px] text-primary hover:underline">
+                Manage
+              </Link>
+            </div>
+            <select
+              value={effectiveRoleSlug}
+              onChange={(e) => setActiveRoleSlug(e.target.value)}
+              data-testid="select-admin-role"
+              className="w-full h-8 rounded-md border border-primary/30 bg-card px-2 text-xs font-medium text-foreground"
+            >
+              {roles.length === 0 ? (
+                <option value={user.roleSlug}>{user.roleName}</option>
+              ) : (
+                roles.map((r) => (
+                  <option key={r.id} value={r.slug}>
+                    {r.name} ({r.permissions.length} perms)
+                  </option>
+                ))
+              )}
+            </select>
           </div>
-          <select
-            value={activeRole?.slug ?? activeRoleSlug}
-            onChange={(e) => setActiveRoleSlug(e.target.value)}
-            data-testid="select-admin-role"
-            className="w-full h-8 rounded-md border border-primary/30 bg-card px-2 text-xs font-medium text-foreground"
-          >
-            {roles.length === 0 ? (
-              <option value="super-admin">Super Admin</option>
-            ) : (
-              roles.map((r) => (
-                <option key={r.id} value={r.slug}>
-                  {r.name} ({r.permissions.length} perms)
-                </option>
-              ))
-            )}
-          </select>
-        </div>
+        ) : (
+          <div className="rounded-lg border bg-card px-2.5 py-2">
+            <p className="text-[10px] uppercase tracking-widest text-muted-foreground">Assigned Role</p>
+            <p className="text-xs font-semibold text-primary mt-0.5">{user.roleName}</p>
+          </div>
+        )}
       </div>
 
       <nav className="p-2 flex-1 overflow-y-auto space-y-3">
@@ -180,12 +325,27 @@ export function AdminLayout({
         })}
       </nav>
 
-      <Link
-        href="/"
-        className="m-3 flex items-center justify-between rounded-lg border px-3 py-2 text-xs text-muted-foreground hover:text-primary hover:border-primary"
-      >
-        View website <ArrowUpRight className="h-3.5 w-3.5" />
-      </Link>
+      <div className="p-3 border-t space-y-2 bg-card/40">
+        <div className="px-1">
+          <p className="text-xs font-semibold truncate">{user.fullName}</p>
+          <p className="text-[10px] font-mono text-muted-foreground truncate">@{user.username} · {user.roleName}</p>
+        </div>
+        <div className="flex gap-1.5">
+          <Link
+            href="/"
+            className="flex-1 flex items-center justify-center gap-1 rounded-lg border bg-card px-2 py-1.5 text-[11px] text-muted-foreground hover:text-primary hover:border-primary"
+          >
+            Website <ArrowUpRight className="h-3 w-3" />
+          </Link>
+          <button
+            onClick={() => logout.mutate()}
+            data-testid="button-admin-logout"
+            className="flex-1 flex items-center justify-center gap-1 rounded-lg border border-rose-200 bg-card px-2 py-1.5 text-[11px] text-rose-700 hover:bg-rose-50"
+          >
+            <LogOut className="h-3 w-3" /> Sign Out
+          </button>
+        </div>
+      </div>
     </aside>
   );
 
@@ -207,7 +367,8 @@ export function AdminLayout({
           <div className="min-w-0">
             <h1 className="font-display text-2xl leading-none truncate">{title}</h1>
             <p className="text-xs text-muted-foreground mt-0.5">
-              {scoped ? scoped.name : "All branches"} · Role: <span className="font-medium text-foreground">{activeRole?.name ?? "Super Admin"}</span>
+              {scoped ? scoped.name : "All branches"} · Viewing as:{" "}
+              <span className="font-medium text-foreground">{effectiveRoleName}</span>
             </p>
           </div>
           <div className="ml-auto flex items-center gap-2">{actions}</div>
@@ -216,17 +377,26 @@ export function AdminLayout({
           {!allowedOnCurrentPage ? (
             <div className="max-w-lg mx-auto mt-16 text-center rounded-2xl border bg-card p-10">
               <Lock className="h-10 w-10 mx-auto text-primary" />
-              <p className="font-display text-3xl mt-4">Restricted for {activeRole?.name}</p>
+              <p className="font-display text-3xl mt-4">Restricted for {effectiveRoleName}</p>
               <p className="text-muted-foreground mt-2 text-sm">
-                This role does not include permission for {title}. You can edit this role's permissions or switch back to Super Admin.
+                This role does not have permission to view {title}.
               </p>
               <div className="mt-6 flex items-center justify-center gap-3">
-                <button
-                  onClick={() => setActiveRoleSlug("super-admin")}
-                  className="rounded-lg bg-primary text-primary-foreground px-4 py-2.5 text-sm font-medium"
-                >
-                  Switch to Super Admin
-                </button>
+                {canSwitch ? (
+                  <button
+                    onClick={() => setActiveRoleSlug(user.roleSlug)}
+                    className="rounded-lg bg-primary text-primary-foreground px-4 py-2.5 text-sm font-medium"
+                  >
+                    Return to {user.roleName}
+                  </button>
+                ) : firstPermittedNav ? (
+                  <button
+                    onClick={() => nav(firstPermittedNav.href)}
+                    className="rounded-lg bg-primary text-primary-foreground px-4 py-2.5 text-sm font-medium"
+                  >
+                    Go to {firstPermittedNav.l}
+                  </button>
+                ) : null}
               </div>
             </div>
           ) : requireBranch && !scope ? (

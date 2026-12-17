@@ -27,6 +27,7 @@ import PurchasingPage from '@/pages/admin/purchasing';
 import EmployeesPage from '@/pages/admin/employees';
 import FinancePage from '@/pages/admin/finance';
 import RolesPage from '@/pages/admin/roles';
+import BillingPage from '@/pages/admin/billing';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 15000, refetchOnWindowFocus: false } } });
 
@@ -56,6 +57,7 @@ function Router() {
         <Route path="/admin/employees" component={EmployeesPage} />
         <Route path="/admin/finance" component={FinancePage} />
         <Route path="/admin/roles" component={RolesPage} />
+        <Route path="/admin/billing" component={BillingPage} />
         <Route component={NotFound} />
       </Switch>
     </RoutedErrorBoundary>

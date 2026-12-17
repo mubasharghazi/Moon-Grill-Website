@@ -227,3 +227,56 @@ export const financeTransactionsTable = pgTable("finance_transactions", {
   transactionDate: text("transaction_date").notNull(), // YYYY-MM-DD
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
+
+// ── 8. Staff Users (Role-Based Login Accounts) ─────────────────────────────
+export const staffUsersTable = pgTable("staff_users", {
+  id: serial("id").primaryKey(),
+  username: text("username").notNull().unique(),
+  fullName: text("full_name").notNull(),
+  email: text("email"),
+  passwordHash: text("password_hash").notNull(),
+  roleId: integer("role_id")
+    .notNull()
+    .references(() => rolesTable.id, { onDelete: "restrict" }),
+  branchId: integer("branch_id").references(() => branchesTable.id, { onDelete: "set null" }),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+// ── 9. Order Billing & Invoices ─────────────────────────────────────────────
+export interface BillItemSnapshot {
+  name: string;
+  variantName?: string | null;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+}
+
+export const orderBillsTable = pgTable("order_bills", {
+  id: serial("id").primaryKey(),
+  billNumber: text("bill_number").notNull().unique(),
+  orderId: integer("order_id").notNull(),
+  orderNumber: text("order_number").notNull(),
+  branchId: integer("branch_id")
+    .notNull()
+    .references(() => branchesTable.id, { onDelete: "cascade" }),
+  customerName: text("customer_name").notNull(),
+  customerPhone: text("customer_phone"),
+  orderType: text("order_type").notNull(),
+  tableLabel: text("table_label"),
+  items: jsonb("items").$type<BillItemSnapshot[]>().notNull().default([]),
+  subtotal: doublePrecision("subtotal").notNull(),
+  discountAmount: doublePrecision("discount_amount").notNull().default(0),
+  taxPercent: doublePrecision("tax_percent").notNull().default(0),
+  taxAmount: doublePrecision("tax_amount").notNull().default(0),
+  serviceCharge: doublePrecision("service_charge").notNull().default(0),
+  deliveryFee: doublePrecision("delivery_fee").notNull().default(0),
+  grandTotal: doublePrecision("grand_total").notNull(),
+  paymentMethod: text("payment_method").notNull().default("cash"),
+  paymentStatus: text("payment_status").notNull().default("unpaid"), // unpaid | paid
+  amountPaid: doublePrecision("amount_paid").notNull().default(0),
+  changeDue: doublePrecision("change_due").notNull().default(0),
+  notes: text("notes"),
+  generatedBy: text("generated_by"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});

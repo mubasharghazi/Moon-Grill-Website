@@ -2,6 +2,7 @@ const API_BASE = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/api`;
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
+    credentials: "include",
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
     ...init,
   });
@@ -332,4 +333,121 @@ export const erpApi = {
     req<FinanceResponse>(`/finance${branchId ? `?branchId=${branchId}` : ""}`),
   createFinanceTransaction: (body: Record<string, unknown>) =>
     req("/finance/transactions", { method: "POST", body: JSON.stringify(body) }),
+
+  // Staff Auth
+  authMe: () => req<{ authenticated: boolean; user: StaffSessionUser | null }>("/auth/me"),
+  authLogin: (username: string, password: string) =>
+    req<{ authenticated: boolean; user: StaffSessionUser }>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username, password }),
+    }),
+  authLogout: () => req<{ loggedOut: boolean }>("/auth/logout", { method: "POST" }),
+  listStaffUsers: () => req<StaffUserRecord[]>("/auth/users"),
+  createStaffUser: (body: { username: string; fullName: string; email?: string | null; password: string; roleId: number; branchId?: number | null }) =>
+    req("/auth/users", { method: "POST", body: JSON.stringify(body) }),
+  updateStaffUser: (id: number, body: { roleId?: number; password?: string; isActive?: boolean }) =>
+    req(`/auth/users/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+
+  // Order Billing
+  getBilling: (branchId?: number | null) =>
+    req<BillingResponse>(`/billing${branchId ? `?branchId=${branchId}` : ""}`),
+  createBill: (body: Record<string, unknown>) =>
+    req<OrderBillRecord>("/billing", { method: "POST", body: JSON.stringify(body) }),
+  payBill: (id: number, body?: { amountPaid?: number; paymentMethod?: string }) =>
+    req<OrderBillRecord>(`/billing/${id}/pay`, { method: "PATCH", body: JSON.stringify(body ?? {}) }),
 };
+
+export interface StaffSessionUser {
+  id: number;
+  username: string;
+  fullName: string;
+  email: string | null;
+  branchId: number | null;
+  roleId: number;
+  roleSlug: string;
+  roleName: string;
+  permissions: string[];
+  canSwitchRoles: boolean;
+}
+
+export interface StaffUserRecord {
+  id: number;
+  username: string;
+  fullName: string;
+  email: string | null;
+  roleId: number;
+  roleName: string;
+  roleSlug: string;
+  branchId: number | null;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface OrderBillRecord {
+  id: number;
+  billNumber: string;
+  orderId: number;
+  orderNumber: string;
+  branchId: number;
+  branchName: string;
+  branchAddress: string;
+  branchPhone: string;
+  customerName: string;
+  customerPhone: string | null;
+  orderType: string;
+  tableLabel: string | null;
+  items: Array<{
+    name: string;
+    variantName?: string | null;
+    quantity: number;
+    unitPrice: number;
+    lineTotal: number;
+  }>;
+  subtotal: number;
+  discountAmount: number;
+  taxPercent: number;
+  taxAmount: number;
+  serviceCharge: number;
+  deliveryFee: number;
+  grandTotal: number;
+  paymentMethod: string;
+  paymentStatus: string;
+  amountPaid: number;
+  changeDue: number;
+  notes: string | null;
+  generatedBy: string | null;
+  createdAt: string;
+}
+
+export interface BillingResponse {
+  bills: OrderBillRecord[];
+  billableOrders: Array<{
+    id: number;
+    orderNumber: string;
+    branchId: number;
+    branchName: string;
+    customerName: string;
+    customerPhone: string | null;
+    orderType: string;
+    tableLabel: string | null;
+    subtotal: number;
+    discountAmount: number;
+    deliveryFee: number;
+    taxAmount: number;
+    serviceCharge: number;
+    totalAmount: number;
+    status: string;
+    paymentStatus: string;
+    paymentMethod: string;
+    billId: number | null;
+    billNumber: string | null;
+    items: Array<{ name: string; variantName?: string | null; quantity: number; unitPrice: number; lineTotal: number }>;
+    createdAt: string;
+  }>;
+  summary: {
+    totalBills: number;
+    totalBilled: number;
+    totalPaid: number;
+    unpaidCount: number;
+  };
+}

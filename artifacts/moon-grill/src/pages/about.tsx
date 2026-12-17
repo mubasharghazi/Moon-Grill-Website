@@ -19,7 +19,7 @@ export default function About() {
     <SiteLayout>
       <PageHead eyebrow={s?.storySubtitle ?? "Heritage"} title={s?.storyTitle ?? "Our Story"} sub={s?.tagline} />
       <section className="mx-auto max-w-5xl px-4 py-16 grid md:grid-cols-[1fr_1.3fr] gap-10 items-center">
-        <img src={img(s?.storyImageUrl, "/images/story-dining.jpg")} alt="" className="rounded-[2rem] h-96 w-full object-cover" />
+        <img src="/images/brand-family-dining.jpg" alt="Moon Grill Family Restaurant Dining" className="rounded-[2rem] h-96 w-full object-cover shadow-lg" />
         <p className="text-lg leading-relaxed text-muted-foreground whitespace-pre-line first-letter:font-display first-letter:text-6xl first-letter:text-primary first-letter:float-left first-letter:mr-2 first-letter:leading-none">{s?.storyBody}</p>
       </section>
       <section className="bg-[hsl(38_55%_90%)] py-20">

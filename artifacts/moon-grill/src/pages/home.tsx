@@ -282,10 +282,70 @@ function Newsletter() {
   );
 }
 
+function BrandShowcase() {
+  const cards = [
+    {
+      img: "/images/brand-bbq-feast.jpg",
+      eyebrow: "Charcoal & Copper",
+      title: "Signature Family Feasts",
+      desc: "Mutton karahi, seekh kababs, chicken tikka, and fresh tandoori naan served steaming from our live charcoal grill.",
+      href: "/menu",
+      cta: "Explore BBQ & Karahi",
+    },
+    {
+      img: "/images/brand-takeaway-box.jpg",
+      eyebrow: "Branded Delivery & Takeaway",
+      title: "Packed Hot, Delivered Fresh",
+      desc: "Sealed Moon Grill thermal packaging keeps every platter, karahi, and naan crisp from Zafarwal and Jassar to your table.",
+      href: "/menu",
+      cta: "Order Takeaway",
+    },
+    {
+      img: "/images/brand-family-dining.jpg",
+      eyebrow: "Family Hospitality",
+      title: "Dine-In With Warmth",
+      desc: "Sizzling prime steaks, golden pistachio Turkish kunafa, and welcoming family seating across both branches.",
+      href: "/reservations",
+      cta: "Reserve a Table",
+    },
+  ];
+  return (
+    <section className="mx-auto max-w-7xl px-4 mt-24">
+      <div className="flex items-end justify-between gap-4 mb-8">
+        <div>
+          <p className="text-xs uppercase tracking-[0.3em] text-primary">Moon Grill Family Restaurant</p>
+          <h2 className="font-display text-4xl sm:text-5xl mt-2">Crafted for the table & takeaway</h2>
+        </div>
+        <Link href="/menu" className="hidden sm:inline-flex items-center gap-1 text-sm text-primary hover:gap-2 transition-all">
+          Order online <ArrowRight className="h-4 w-4" />
+        </Link>
+      </div>
+      <div className="grid md:grid-cols-3 gap-6">
+        {cards.map((c) => (
+          <article key={c.title} className="group rounded-2xl overflow-hidden border bg-card flex flex-col">
+            <div className="h-64 overflow-hidden bg-secondary">
+              <img src={c.img} alt={c.title} className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-700" />
+            </div>
+            <div className="p-6 flex-1 flex flex-col">
+              <p className="text-[11px] uppercase tracking-[0.25em] text-primary font-medium">{c.eyebrow}</p>
+              <h3 className="font-display text-2xl mt-2">{c.title}</h3>
+              <p className="text-sm text-muted-foreground mt-2 flex-1">{c.desc}</p>
+              <Link href={c.href} className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:gap-2.5 transition-all">
+                {c.cta} <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export default function Home() {
   return (
     <SiteLayout>
       <Hero />
+      <BrandShowcase />
       <Categories />
       <Story />
       <Special />
