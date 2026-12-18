@@ -41,6 +41,7 @@ function AddItemsModal({
   const createOrder = useCreateOrder();
 
   const [mode, setMode] = useState<"dine_in" | "takeaway_same_bill" | "takeaway_separate">(initialMode);
+  const [selectedCat, setSelectedCat] = useState<number | null>(null);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Array<{ menuItemId: number; name: string; price: number; variantId?: number | null; quantity: number; note: string }>>([]);
 
@@ -110,7 +111,16 @@ function AddItemsModal({
     }
   };
 
-  const filteredMenu = (menu?.items ?? []).filter((it) => it.isAvailable && (!search || it.name.toLowerCase().includes(search.toLowerCase())));
+  const filteredMenu = (menu?.items ?? []).filter(
+    (it) =>
+      it.isAvailable &&
+      (search.trim()
+        ? it.name.toLowerCase().includes(search.trim().toLowerCase())
+        : selectedCat !== null && it.categoryId === selectedCat),
+  );
+  const quickDrinkExtras = (menu?.items ?? [])
+    .filter((it) => it.isAvailable && /(drink|cola|pepsi|sprite|7up|water|mint|raita|salad|naan|roti|chai|tea|lassi|fries|sauce)/i.test(it.name))
+    .slice(0, 6);
   const toggleItem = (it: { id: number; name: string; price: number; variants: Array<{ id: number; price: number }> }) => {
     const v = it.variants[0];
     const price = v?.price ?? it.price;
@@ -170,20 +180,68 @@ function AddItemsModal({
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search menu items to add..." className="pl-8 bg-background" />
         </div>
 
-        <div className="grid sm:grid-cols-2 gap-3 flex-1 overflow-y-auto min-h-[220px] py-1">
-          <div className="border rounded-xl p-2 overflow-y-auto max-h-64 space-y-1.5 bg-background">
+        <div className="grid sm:grid-cols-2 gap-3 flex-1 overflow-y-auto min-h-[240px] py-1">
+          <div className="border rounded-xl p-2.5 overflow-y-auto max-h-72 space-y-2 bg-background">
             {isLoading && <Skeleton className="h-32" />}
-            {filteredMenu.map((it) => (
-              <button
-                key={it.id}
-                type="button"
-                onClick={() => toggleItem(it)}
-                className="w-full flex items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-left text-xs hover:border-primary transition-colors"
-              >
-                <span className="font-medium truncate">{it.name}</span>
-                <span className="font-mono font-semibold text-primary shrink-0">{pkr(it.variants[0]?.price ?? it.price)} +</span>
-              </button>
-            ))}
+            {!search.trim() && selectedCat === null ? (
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-bold text-primary uppercase tracking-wider px-1">1. Choose Category</p>
+                {(menu?.categories ?? []).map((c) => {
+                  const count = (menu?.items ?? []).filter((i) => i.categoryId === c.id && i.isAvailable).length;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setSelectedCat(c.id)}
+                      className="w-full flex items-center justify-between rounded-lg border bg-card px-3 py-2.5 text-left text-xs font-semibold hover:border-primary transition-colors"
+                    >
+                      <span>{c.name}</span>
+                      <span className="text-[11px] text-muted-foreground font-normal">{count} items →</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                {!search.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCat(null)}
+                    className="text-xs font-semibold text-primary hover:underline px-1 pb-1 block"
+                  >
+                    ← Back to Categories
+                  </button>
+                )}
+                {filteredMenu.map((it) => (
+                  <button
+                    key={it.id}
+                    type="button"
+                    onClick={() => toggleItem(it)}
+                    className="w-full flex items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-left text-xs hover:border-primary transition-colors"
+                  >
+                    <span className="font-medium truncate">{it.name}</span>
+                    <span className="font-mono font-semibold text-primary shrink-0">{pkr(it.variants[0]?.price ?? it.price)} +</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {quickDrinkExtras.length > 0 && (
+              <div className="pt-2 border-t">
+                <p className="text-[10px] font-bold uppercase text-muted-foreground mb-1.5">Quick Cold Drinks &amp; Extras</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {quickDrinkExtras.map((ex) => (
+                    <button
+                      key={ex.id}
+                      type="button"
+                      onClick={() => toggleItem(ex)}
+                      className="rounded-full border bg-card px-2.5 py-1 text-[11px] font-medium hover:border-primary"
+                    >
+                      + {ex.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="border rounded-xl p-3 overflow-y-auto max-h-64 bg-muted/20 flex flex-col">

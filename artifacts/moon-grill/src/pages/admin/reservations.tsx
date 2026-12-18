@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { useLocation } from "wouter";
 import { useQueryClient, useMutation } from "@tanstack/react-query";
 import {
   useListTables, getListTablesQueryKey, useCreateTable, useUpdateTable,
@@ -10,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Plus, Users, Pencil, Trash2, Layers, LayoutGrid, CalendarCheck } from "lucide-react";
+import { Plus, Users, Pencil, Trash2, Layers, LayoutGrid, CalendarCheck, UtensilsCrossed } from "lucide-react";
 import { AdminLayout, Panel } from "@/components/admin-layout";
 import { Pill } from "@/components/pill";
 import { useAdminScope } from "@/lib/store";
@@ -33,6 +34,7 @@ const BOOKING_TYPE_BADGE: Record<string, string> = {
 export default function AdminReservations() {
   const { scope } = useAdminScope();
   const branchId = scope ?? 0;
+  const [, setLocation] = useLocation();
   const qc = useQueryClient();
   const { toast } = useToast();
   const [tab, setTab] = useState<"floors" | "tables" | "bookings">("tables");
@@ -188,6 +190,14 @@ export default function AdminReservations() {
       requiredPermission="reservations.manage"
       actions={
         <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setLocation("/admin/pos")}
+            data-testid="button-go-create-order"
+          >
+            <UtensilsCrossed className="h-4 w-4 mr-1" /> Create Order
+          </Button>
           <Button
             size="sm"
             variant="outline"
@@ -380,7 +390,22 @@ export default function AdminReservations() {
                         </select>
                       </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1">
+                        <div className="inline-flex items-center gap-1.5">
+                          {t.status === "reserved" ? (
+                            <span className="rounded-md bg-rose-50 border border-rose-200 text-rose-700 px-2 py-1 text-[11px] font-semibold">
+                              Booked
+                            </span>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-[11px] border-primary/40 text-primary hover:bg-primary hover:text-primary-foreground"
+                              onClick={() => setLocation(`/admin/pos?table=${encodeURIComponent(t.name)}`)}
+                              data-testid={`button-table-order-${t.id}`}
+                            >
+                              <UtensilsCrossed className="h-3 w-3 mr-1" /> Create Order
+                            </Button>
+                          )}
                           <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => openEditTable(t)} title="Edit table">
                             <Pencil className="h-3.5 w-3.5" />
                           </Button>
@@ -474,6 +499,21 @@ export default function AdminReservations() {
                   </select>
                   {r.status === "pending" && <Button size="sm" className="h-8 text-xs" onClick={() => setRes(r.id, { status: "confirmed" })}>Confirm</Button>}
                   {["pending", "confirmed"].includes(r.status) && <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => setRes(r.id, { status: "seated" })}>Seat</Button>}
+                  {r.status === "seated" && (
+                    <Button
+                      size="sm"
+                      className="h-8 text-xs bg-emerald-700 hover:bg-emerald-800 text-white"
+                      onClick={() => {
+                        const qs = new URLSearchParams();
+                        if (r.tableName) qs.set("table", r.tableName);
+                        if (r.customerName) qs.set("guest", r.customerName);
+                        if (r.customerPhone) qs.set("phone", r.customerPhone);
+                        setLocation(`/admin/pos?${qs.toString()}`);
+                      }}
+                    >
+                      <UtensilsCrossed className="h-3.5 w-3.5 mr-1" /> Create Order
+                    </Button>
+                  )}
                   {r.status === "seated" && <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => setRes(r.id, { status: "completed" })}>Complete</Button>}
                   {!["cancelled", "completed"].includes(r.status) && (
                     <Button size="sm" variant="ghost" className="h-8 text-xs text-destructive" onClick={() => setRes(r.id, { status: "cancelled" })}>Cancel</Button>
