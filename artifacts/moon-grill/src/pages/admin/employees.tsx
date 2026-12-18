@@ -6,7 +6,8 @@ import { useAdminScope } from "@/lib/store";
 import { erpApi, type HrResponse } from "@/lib/erp-api";
 import { rs } from "@/lib/format";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Printer, CheckCircle2, XCircle, X } from "lucide-react";
+import { Plus, Printer, CheckCircle2, XCircle, Trash2, X } from "lucide-react";
+import { Moon } from "@/components/pill";
 
 const DEPARTMENTS = ["Management", "Front of House", "Kitchen", "Inventory", "Delivery", "Finance", "HR"];
 
@@ -100,6 +101,14 @@ export default function EmployeesPage() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["erp", "hr"] });
       toast({ title: "Employee role updated" });
+    },
+  });
+
+  const deleteEmp = useMutation({
+    mutationFn: (id: number) => erpApi.deleteEmployee(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["erp", "hr"] });
+      toast({ title: "Employee deleted" });
     },
   });
 
@@ -267,13 +276,20 @@ export default function EmployeesPage() {
                       <select
                         value={e.roleId ?? ""}
                         onChange={(ev) => updateEmpRole.mutate({ id: e.id, roleId: ev.target.value ? Number(ev.target.value) : null })}
-                        className="rounded-md border bg-background px-2 py-1 text-xs"
+                        className="rounded-md border bg-background px-2 py-1 text-xs mr-2"
                       >
                         <option value="">No Dashboard Role</option>
                         {roles.map((r) => (
                           <option key={r.id} value={r.id}>{r.name}</option>
                         ))}
                       </select>
+                      <button
+                        onClick={() => confirm(`Delete employee ${e.name}?`) && deleteEmp.mutate(e.id)}
+                        className="rounded-md border border-rose-200 text-rose-700 p-1 hover:bg-rose-50 inline-flex align-middle"
+                        title="Delete employee"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -408,72 +424,123 @@ export default function EmployeesPage() {
         </Panel>
       )}
 
-      {/* Printable Salary Slip Modal */}
+      {/* Printable Salary Slip Modal — Upgraded Official Design */}
       {slip && (
-        <div className="fixed inset-0 z-50 bg-foreground/40 flex items-center justify-center p-4">
-          <div className="bg-card rounded-2xl border max-w-md w-full p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 bg-foreground/50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-card rounded-2xl border max-w-lg w-full p-6 shadow-2xl my-auto">
             <div className="flex items-center justify-between mb-4 no-print">
-              <h3 className="font-display text-2xl">Salary Slip</h3>
+              <h3 className="font-display text-2xl">Official Salary Slip</h3>
               <button onClick={() => setSlip(null)}><X className="h-5 w-5" /></button>
             </div>
-            <div className="border rounded-xl p-5 space-y-3 text-xs bg-background">
-              <div className="text-center border-b pb-3">
-                <p className="font-display text-xl">Moon Grill Restaurant</p>
-                <p className="text-muted-foreground">Official Monthly Salary Slip — {slip.month}</p>
+            <div className="border-2 border-neutral-200 rounded-xl p-6 space-y-4 text-xs bg-white text-black">
+              <div className="flex items-center justify-between border-b-2 border-neutral-200 pb-4">
+                <div className="flex items-center gap-3">
+                  <Moon className="h-14 w-auto" />
+                  <div>
+                    <p className="font-display text-lg font-bold tracking-tight">MOON GRILL FAMILY RESTAURANT</p>
+                    <p className="text-[11px] text-neutral-600">Zafarwal &amp; Jassar/Narowal · Payroll Department</p>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <span className="inline-block rounded-full bg-amber-100 text-amber-900 px-2.5 py-0.5 text-[10px] font-bold uppercase">
+                    Salary Slip
+                  </span>
+                  <p className="font-mono font-bold text-sm mt-1">{slip.month}</p>
+                </div>
               </div>
-              <div className="flex justify-between">
-                <span>Employee: <strong>{slip.employeeName}</strong></span>
-                <span>Dept: <strong>{slip.department}</strong></span>
+
+              <div className="grid grid-cols-2 gap-2 rounded-lg bg-neutral-50 border p-3 text-[11px]">
+                <div><span className="text-neutral-500 block">Employee Name</span><strong className="text-sm">{slip.employeeName}</strong></div>
+                <div><span className="text-neutral-500 block">Department</span><strong>{slip.department}</strong></div>
+                <div><span className="text-neutral-500 block">Payment Status</span><strong className="uppercase">{slip.status}</strong></div>
+                <div><span className="text-neutral-500 block">Payment Method</span><strong className="uppercase">{slip.paymentMethod ?? "Bank"}</strong></div>
               </div>
-              <div className="border-t pt-2 space-y-1 font-mono">
-                <div className="flex justify-between"><span>Basic Salary</span><span>{rs(slip.baseSalary)}</span></div>
-                <div className="flex justify-between"><span>Allowances</span><span>{rs(slip.allowances)}</span></div>
-                <div className="flex justify-between"><span>Overtime ({slip.overtimeHours}h)</span><span>{rs(slip.overtimePay)}</span></div>
-                <div className="flex justify-between"><span>Bonuses</span><span>{rs(slip.bonuses)}</span></div>
-                <div className="flex justify-between text-rose-700"><span>Advances</span><span>-{rs(slip.advances)}</span></div>
-                <div className="flex justify-between text-rose-700"><span>Deductions & Unpaid Leave</span><span>-{rs(slip.deductions + slip.unpaidLeaveDeduction)}</span></div>
+
+              <div className="grid grid-cols-2 gap-3 font-mono text-[11px]">
+                <div className="rounded-lg border p-3 space-y-1.5">
+                  <p className="font-sans font-bold text-emerald-800 uppercase text-[10px] border-b pb-1">Earnings</p>
+                  <div className="flex justify-between"><span>Basic Salary</span><span>{rs(slip.baseSalary)}</span></div>
+                  <div className="flex justify-between"><span>Allowances</span><span>{rs(slip.allowances)}</span></div>
+                  <div className="flex justify-between"><span>Overtime ({slip.overtimeHours}h)</span><span>{rs(slip.overtimePay)}</span></div>
+                  <div className="flex justify-between"><span>Bonuses</span><span>{rs(slip.bonuses)}</span></div>
+                </div>
+                <div className="rounded-lg border p-3 space-y-1.5">
+                  <p className="font-sans font-bold text-rose-800 uppercase text-[10px] border-b pb-1">Deductions</p>
+                  <div className="flex justify-between text-rose-700"><span>Advances</span><span>-{rs(slip.advances)}</span></div>
+                  <div className="flex justify-between text-rose-700"><span>Other Deductions</span><span>-{rs(slip.deductions)}</span></div>
+                  <div className="flex justify-between text-rose-700"><span>Unpaid Leave</span><span>-{rs(slip.unpaidLeaveDeduction)}</span></div>
+                </div>
               </div>
-              <div className="border-t pt-3 flex justify-between font-mono text-base font-bold">
-                <span>Net Payable</span>
-                <span className="text-primary">{rs(slip.netPayable)}</span>
+
+              <div className="rounded-xl bg-amber-50 border border-amber-300 p-4 flex items-center justify-between font-mono">
+                <span className="font-sans font-bold text-sm text-neutral-800">NET PAYABLE AMOUNT</span>
+                <span className="text-xl font-bold text-[#b44a1f]">{rs(slip.netPayable)}</span>
               </div>
-              <p className="text-[11px] text-muted-foreground text-center pt-2">Status: {slip.status.toUpperCase()} · Method: {slip.paymentMethod}</p>
+
+              <div className="grid grid-cols-2 gap-8 pt-6 text-[10px] text-neutral-500 text-center">
+                <div className="border-t border-neutral-400 pt-1.5">Authorized Management Signature</div>
+                <div className="border-t border-neutral-400 pt-1.5">Employee Signature</div>
+              </div>
             </div>
             <div className="mt-4 flex justify-end gap-2 no-print">
               <button onClick={() => setSlip(null)} className="rounded-lg border px-4 py-2 text-xs">Close</button>
-              <button onClick={() => window.print()} className="inline-flex items-center gap-1.5 rounded-lg bg-primary text-primary-foreground px-4 py-2 text-xs font-medium">
-                <Printer className="h-3.5 w-3.5" /> Print Slip
+              <button onClick={() => window.print()} className="inline-flex items-center gap-1.5 rounded-lg bg-primary text-primary-foreground px-5 py-2 text-xs font-medium">
+                <Printer className="h-3.5 w-3.5" /> Print Official Slip
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Add Employee Modal */}
+      {/* Add Employee Modal — Every Input Labeled */}
       {showAddEmp && (
         <div className="fixed inset-0 z-50 bg-foreground/40 flex items-center justify-center p-4">
-          <div className="bg-card rounded-2xl border max-w-lg w-full p-6 shadow-xl">
+          <div className="bg-card rounded-2xl border max-w-lg w-full p-6 shadow-xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="font-display text-2xl">Add Employee</h3>
+              <h3 className="font-display text-2xl">Add Employee Profile</h3>
               <button onClick={() => setShowAddEmp(false)}><X className="h-5 w-5" /></button>
             </div>
             <div className="grid grid-cols-2 gap-3 text-xs">
-              <input placeholder="Full Name *" value={empForm.name} onChange={(e) => setEmpForm({ ...empForm, name: e.target.value })} className="col-span-2 rounded-lg border px-3 py-2 bg-background" />
-              <input placeholder="Phone *" value={empForm.phone} onChange={(e) => setEmpForm({ ...empForm, phone: e.target.value })} className="rounded-lg border px-3 py-2 bg-background" />
-              <input placeholder="Email" value={empForm.email} onChange={(e) => setEmpForm({ ...empForm, email: e.target.value })} className="rounded-lg border px-3 py-2 bg-background" />
-              <select value={empForm.department} onChange={(e) => setEmpForm({ ...empForm, department: e.target.value })} className="rounded-lg border px-3 py-2 bg-background">
-                {DEPARTMENTS.map((d) => <option key={d} value={d}>{d}</option>)}
-              </select>
-              <input placeholder="Designation *" value={empForm.designation} onChange={(e) => setEmpForm({ ...empForm, designation: e.target.value })} className="rounded-lg border px-3 py-2 bg-background" />
-              <select value={empForm.branchId} onChange={(e) => setEmpForm({ ...empForm, branchId: e.target.value })} className="rounded-lg border px-3 py-2 bg-background">
-                <option value="">All Branches</option>
-                {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-              </select>
-              <input type="number" placeholder="Monthly Salary (Rs.)" value={empForm.baseSalary} onChange={(e) => setEmpForm({ ...empForm, baseSalary: e.target.value })} className="rounded-lg border px-3 py-2 bg-background" />
-              <select value={empForm.roleId} onChange={(e) => setEmpForm({ ...empForm, roleId: e.target.value })} className="col-span-2 rounded-lg border px-3 py-2 bg-background">
-                <option value="">Assign System Role (Optional)</option>
-                {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-              </select>
+              <div className="col-span-2">
+                <label className="block mb-1 font-medium">Full Name *</label>
+                <input placeholder="e.g. Bilal Ahmed" value={empForm.name} onChange={(e) => setEmpForm({ ...empForm, name: e.target.value })} className="w-full rounded-lg border px-3 py-2 bg-background" />
+              </div>
+              <div>
+                <label className="block mb-1 font-medium">Phone Number *</label>
+                <input placeholder="+92 300 1234567" value={empForm.phone} onChange={(e) => setEmpForm({ ...empForm, phone: e.target.value })} className="w-full rounded-lg border px-3 py-2 bg-background" />
+              </div>
+              <div>
+                <label className="block mb-1 font-medium">Email Address</label>
+                <input placeholder="staff@moongrill.pk" value={empForm.email} onChange={(e) => setEmpForm({ ...empForm, email: e.target.value })} className="w-full rounded-lg border px-3 py-2 bg-background" />
+              </div>
+              <div>
+                <label className="block mb-1 font-medium">Department *</label>
+                <select value={empForm.department} onChange={(e) => setEmpForm({ ...empForm, department: e.target.value })} className="w-full rounded-lg border px-3 py-2 bg-background">
+                  {DEPARTMENTS.map((d) => <option key={d} value={d}>{d}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block mb-1 font-medium">Job Title / Designation *</label>
+                <input placeholder="e.g. Head Chef" value={empForm.designation} onChange={(e) => setEmpForm({ ...empForm, designation: e.target.value })} className="w-full rounded-lg border px-3 py-2 bg-background" />
+              </div>
+              <div>
+                <label className="block mb-1 font-medium">Assigned Branch</label>
+                <select value={empForm.branchId} onChange={(e) => setEmpForm({ ...empForm, branchId: e.target.value })} className="w-full rounded-lg border px-3 py-2 bg-background">
+                  <option value="">All Branches</option>
+                  {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block mb-1 font-medium">Monthly Base Salary (Rs.) *</label>
+                <input type="number" placeholder="45000" value={empForm.baseSalary} onChange={(e) => setEmpForm({ ...empForm, baseSalary: e.target.value })} className="w-full rounded-lg border px-3 py-2 bg-background" />
+              </div>
+              <div className="col-span-2">
+                <label className="block mb-1 font-medium">Dashboard System Role (Optional)</label>
+                <select value={empForm.roleId} onChange={(e) => setEmpForm({ ...empForm, roleId: e.target.value })} className="w-full rounded-lg border px-3 py-2 bg-background">
+                  <option value="">No Dashboard Role</option>
+                  {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                </select>
+              </div>
             </div>
             <div className="mt-5 flex justify-end gap-2">
               <button onClick={() => setShowAddEmp(false)} className="rounded-lg border px-4 py-2 text-xs">Cancel</button>

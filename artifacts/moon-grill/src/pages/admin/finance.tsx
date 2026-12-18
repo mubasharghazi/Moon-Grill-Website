@@ -5,7 +5,7 @@ import { useAdminScope } from "@/lib/store";
 import { erpApi } from "@/lib/erp-api";
 import { rs } from "@/lib/format";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, TrendingUp, TrendingDown, Wallet, Landmark, Smartphone, X } from "lucide-react";
+import { Plus, TrendingUp, TrendingDown, Wallet, Landmark, Smartphone, Trash2, X } from "lucide-react";
 
 const EXPENSE_CATEGORIES = ["Rent", "Utilities", "Salaries", "Purchases", "Maintenance", "Marketing", "Delivery", "Wastage", "Other"];
 const INCOME_CATEGORIES = ["Sales", "Catering & Events", "Other Income"];
@@ -50,6 +50,14 @@ export default function FinancePage() {
       toast({ title: "Transaction recorded in ledger" });
     },
     onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+  });
+
+  const deleteTx = useMutation({
+    mutationFn: (id: number) => erpApi.deleteFinanceTransaction(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["erp", "finance"] });
+      toast({ title: "Transaction deleted" });
+    },
   });
 
   const pnl = data?.pnl;
@@ -169,6 +177,7 @@ export default function FinancePage() {
                   <th className="px-4 py-3">Description</th>
                   <th className="px-4 py-3">Ref</th>
                   <th className="px-4 py-3 text-right">Amount</th>
+                  <th className="px-4 py-3 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -186,6 +195,11 @@ export default function FinancePage() {
                     <td className="px-4 py-3 font-mono text-muted-foreground">{t.reference ?? "—"}</td>
                     <td className={`px-4 py-3 text-right font-mono font-semibold ${t.type === "income" ? "text-emerald-700" : "text-rose-700"}`}>
                       {t.type === "income" ? "+" : "-"}{rs(t.amount)}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <button onClick={() => confirm("Delete this ledger transaction?") && deleteTx.mutate(t.id)} className="rounded-md border border-rose-200 text-rose-700 p-1 hover:bg-rose-50" title="Delete transaction">
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -220,22 +234,40 @@ export default function FinancePage() {
                   Expense
                 </button>
               </div>
-              <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="w-full rounded-lg border px-3 py-2 bg-background">
-                {(form.type === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES).map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
-              <div className="grid grid-cols-2 gap-2">
-                <select value={form.account} onChange={(e) => setForm({ ...form, account: e.target.value as typeof form.account })} className="rounded-lg border px-3 py-2 bg-background">
-                  <option value="cash">Cash Account</option>
-                  <option value="bank">Bank Account</option>
-                  <option value="mobile_wallet">Mobile Wallet</option>
+              <div>
+                <label className="block mb-1 font-medium">Category *</label>
+                <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="w-full rounded-lg border px-3 py-2 bg-background">
+                  {(form.type === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES).map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
                 </select>
-                <input type="date" value={form.transactionDate} onChange={(e) => setForm({ ...form, transactionDate: e.target.value })} className="rounded-lg border px-3 py-2 bg-background" />
               </div>
-              <input type="number" placeholder="Amount (Rs.) *" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} className="w-full rounded-lg border px-3 py-2 bg-background" />
-              <input placeholder="Description *" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="w-full rounded-lg border px-3 py-2 bg-background" />
-              <input placeholder="Reference # (optional)" value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} className="w-full rounded-lg border px-3 py-2 bg-background" />
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block mb-1 font-medium">Account *</label>
+                  <select value={form.account} onChange={(e) => setForm({ ...form, account: e.target.value as typeof form.account })} className="w-full rounded-lg border px-3 py-2 bg-background">
+                    <option value="cash">Cash Account</option>
+                    <option value="bank">Bank Account</option>
+                    <option value="mobile_wallet">Mobile Wallet</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block mb-1 font-medium">Transaction Date *</label>
+                  <input type="date" value={form.transactionDate} onChange={(e) => setForm({ ...form, transactionDate: e.target.value })} className="w-full rounded-lg border px-3 py-2 bg-background" />
+                </div>
+              </div>
+              <div>
+                <label className="block mb-1 font-medium">Amount (Rs.) *</label>
+                <input type="number" placeholder="e.g. 15000" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} className="w-full rounded-lg border px-3 py-2 bg-background" />
+              </div>
+              <div>
+                <label className="block mb-1 font-medium">Description / Purpose *</label>
+                <input placeholder="e.g. Monthly electricity bill" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="w-full rounded-lg border px-3 py-2 bg-background" />
+              </div>
+              <div>
+                <label className="block mb-1 font-medium">Reference / Receipt # (Optional)</label>
+                <input placeholder="e.g. INV-2026-11" value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} className="w-full rounded-lg border px-3 py-2 bg-background" />
+              </div>
             </div>
             <div className="mt-5 flex justify-end gap-2">
               <button onClick={() => setShowAdd(false)} className="rounded-lg border px-4 py-2 text-xs">Cancel</button>

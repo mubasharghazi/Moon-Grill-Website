@@ -24,6 +24,14 @@ import { cn } from "@/lib/utils";
 
 const STATIONS = ["Grill", "Karahi & Desi", "Fast Food", "Drinks & Desserts"];
 
+const DEFAULT_CATEGORY_IMAGES = [
+  { label: "Karahi & Desi", url: "/images/dish-mutton-karahi.jpg" },
+  { label: "BBQ & Grill", url: "/images/dish-bbq-platter.jpg" },
+  { label: "Steaks", url: "/images/dish-steak.jpg" },
+  { label: "Burgers & Fast Food", url: "/images/dish-burger.jpg" },
+  { label: "Desserts & Kunafa", url: "/images/dish-kunafa.jpg" },
+];
+
 function useInvalidate() {
   const qc = useQueryClient();
   return () => {
@@ -86,16 +94,39 @@ function Categories() {
         ))}
       </div>
       <Dialog open={!!edit} onOpenChange={(v) => !v && setEdit(null)}>
-        <DialogContent className="bg-card">
+        <DialogContent className="bg-card max-w-lg max-h-[90dvh] overflow-y-auto">
           <DialogTitle>{edit?.id ? "Edit category" : "New category"}</DialogTitle>
           {edit && <div className="space-y-3">
-            <div><Label>Name</Label><Input value={edit.name ?? ""} onChange={(e) => setEdit({ ...edit, name: e.target.value, slug: edit.id ? edit.slug : slugify(e.target.value) })} data-testid="input-cat-name" /></div>
-            <div><Label>Slug</Label><Input value={edit.slug ?? ""} onChange={(e) => setEdit({ ...edit, slug: e.target.value })} /></div>
-            <div><Label>Description</Label><Textarea value={edit.description ?? ""} onChange={(e) => setEdit({ ...edit, description: e.target.value })} /></div>
-            <div><Label>Image</Label><ImageField value={edit.imageUrl ?? ""} onChange={(v) => setEdit({ ...edit, imageUrl: v })} /></div>
-            <div className="flex items-center gap-4"><div><Label>Sort order</Label><Input type="number" value={edit.sortOrder ?? ""} onChange={(e) => setEdit({ ...edit, sortOrder: Number(e.target.value) })} className="w-24" /></div>
-              <label className="flex items-center gap-2 mt-5 text-sm"><Switch checked={edit.isPublished ?? true} onCheckedChange={(v) => setEdit({ ...edit, isPublished: v })} />Published</label></div>
-            <Button className="w-full" onClick={save} disabled={create.isPending || update.isPending} data-testid="button-save-category">Save</Button>
+            <div><Label className="mb-1 block">Category Name *</Label><Input value={edit.name ?? ""} onChange={(e) => setEdit({ ...edit, name: e.target.value, slug: edit.id ? edit.slug : slugify(e.target.value) })} placeholder="e.g. Desi & Karahi" data-testid="input-cat-name" /></div>
+            <div><Label className="mb-1 block">URL Slug (Auto-generated)</Label><Input value={edit.slug ?? ""} onChange={(e) => setEdit({ ...edit, slug: e.target.value })} placeholder="desi-karahi" /></div>
+            <div><Label className="mb-1 block">Short Description</Label><Textarea value={edit.description ?? ""} onChange={(e) => setEdit({ ...edit, description: e.target.value })} placeholder="Describe dishes in this category..." /></div>
+            <div>
+              <Label className="mb-1.5 block">Quick Pick a Default Category Image (5 Presets)</Label>
+              <div className="grid grid-cols-5 gap-2 mb-3">
+                {DEFAULT_CATEGORY_IMAGES.map((preset) => {
+                  const active = edit.imageUrl === preset.url;
+                  return (
+                    <button
+                      key={preset.url}
+                      type="button"
+                      onClick={() => setEdit({ ...edit, imageUrl: preset.url })}
+                      className={cn(
+                        "rounded-lg overflow-hidden border-2 text-left transition-all",
+                        active ? "border-primary ring-2 ring-primary/30" : "border-border hover:border-primary/60",
+                      )}
+                    >
+                      <img src={preset.url} alt={preset.label} className="h-12 w-full object-cover" />
+                      <span className="block text-[9px] font-medium px-1 py-0.5 truncate bg-background">{preset.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <Label className="mb-1 block">Or Custom Image URL / Upload</Label>
+              <ImageField value={edit.imageUrl ?? ""} onChange={(v) => setEdit({ ...edit, imageUrl: v })} />
+            </div>
+            <div className="flex items-center gap-4"><div><Label className="mb-1 block">Display Order</Label><Input type="number" value={edit.sortOrder ?? ""} onChange={(e) => setEdit({ ...edit, sortOrder: Number(e.target.value) })} className="w-24" /></div>
+              <label className="flex items-center gap-2 mt-5 text-sm"><Switch checked={edit.isPublished ?? true} onCheckedChange={(v) => setEdit({ ...edit, isPublished: v })} />Published on Website</label></div>
+            <Button className="w-full" onClick={save} disabled={create.isPending || update.isPending} data-testid="button-save-category">Save Category</Button>
           </div>}
         </DialogContent>
       </Dialog>

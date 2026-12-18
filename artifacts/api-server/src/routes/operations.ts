@@ -207,12 +207,22 @@ router.post("/tables", async (req: Request, res: Response) => {
       res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid table" });
       return;
     }
+    const trimmedName = parsed.data.name.trim();
+    const existingTables = await db
+      .select()
+      .from(restaurantTablesTable)
+      .where(eq(restaurantTablesTable.branchId, parsed.data.branchId));
+    if (existingTables.some((t) => t.name.trim().toLowerCase() === trimmedName.toLowerCase())) {
+      res.status(409).json({ error: `Table "${trimmedName}" already exists in this branch. Duplicate entries are not allowed.` });
+      return;
+    }
+
     const [created] = await db
       .insert(restaurantTablesTable)
       .values({
         branchId: parsed.data.branchId,
-        name: parsed.data.name,
-        section: parsed.data.section,
+        name: trimmedName,
+        section: parsed.data.section.trim(),
         capacity: parsed.data.capacity,
         shape: parsed.data.shape ?? "rectangle",
         status: "available",
@@ -238,19 +248,45 @@ router.patch("/tables/:id", async (req: Request, res: Response) => {
       res.status(400).json({ error: "Invalid table update" });
       return;
     }
+    const [current] = await db.select().from(restaurantTablesTable).where(eq(restaurantTablesTable.id, params.data.id));
+    if (!current) {
+      res.status(404).json({ error: "Table not found" });
+      return;
+    }
+    if (parsed.data.name && parsed.data.name.trim().toLowerCase() !== current.name.trim().toLowerCase()) {
+      const siblings = await db
+        .select()
+        .from(restaurantTablesTable)
+        .where(eq(restaurantTablesTable.branchId, current.branchId));
+      if (siblings.some((t) => t.id !== current.id && t.name.trim().toLowerCase() === parsed.data.name!.trim().toLowerCase())) {
+        res.status(409).json({ error: `Table "${parsed.data.name.trim()}" already exists in this branch.` });
+        return;
+      }
+    }
     const [updated] = await db
       .update(restaurantTablesTable)
       .set(parsed.data)
       .where(eq(restaurantTablesTable.id, params.data.id))
       .returning();
-    if (!updated) {
-      res.status(404).json({ error: "Table not found" });
-      return;
-    }
     res.json(updated);
   } catch (err) {
     req.log.error({ err }, "Failed to update table");
     res.status(500).json({ error: "Failed to update table" });
+  }
+});
+
+router.delete("/tables/:id", async (req: Request, res: Response) => {
+  try {
+    const id = Number(req.params.id);
+    if (!id || Number.isNaN(id)) {
+      res.status(400).json({ error: "Invalid table ID" });
+      return;
+    }
+    await db.delete(restaurantTablesTable).where(eq(restaurantTablesTable.id, id));
+    res.json({ deleted: true });
+  } catch (err) {
+    req.log.error({ err }, "Failed to delete table");
+    res.status(500).json({ error: "Failed to delete table" });
   }
 });
 
@@ -297,6 +333,55 @@ router.post("/reservations", async (req: Request, res: Response) => {
       return;
     }
 
+    const activeStatuses = new Set(["pending", "confirmed", "seated"]);
+    const sameDayRes = await db
+      .select()
+      .from(reservationsTable)
+      .where(eq(reservationsTable.branchId, branch.id));
+
+    // Prevent duplicate booking for same phone + date + time slot
+    const dupPhone = sameDayRes.find(
+      (r) =>
+        activeStatuses.has(r.status) &&
+        r.reservationDate === d.reservationDate &&
+        r.timeSlot === d.timeSlot &&
+        r.customerPhone.replace(/\s+/g, "") === d.customerPhone.replace(/\s+/g, ""),
+    );
+    if (dupPhone) {
+      res.status(409).json({
+        error: `A booking for ${d.customerPhone} already exists on ${d.reservationDate} at ${d.timeSlot}.`,
+      });
+      return;
+    }
+
+    // Optional tableId passed during admin manual booking — block if already booked!
+    const requestedTableId = typeof req.body?.tableId === "number" ? req.body.tableId : null;
+    let assignedTableName: string | null = null;
+    if (requestedTableId) {
+      const [tbl] = await db
+        .select()
+        .from(restaurantTablesTable)
+        .where(eq(restaurantTablesTable.id, requestedTableId));
+      if (!tbl) {
+        res.status(404).json({ error: "Selected table not found" });
+        return;
+      }
+      const alreadyBooked = sameDayRes.find(
+        (r) =>
+          activeStatuses.has(r.status) &&
+          r.reservationDate === d.reservationDate &&
+          r.timeSlot === d.timeSlot &&
+          r.tableId === requestedTableId,
+      );
+      if (alreadyBooked) {
+        res.status(409).json({
+          error: `Table ${tbl.name} is already booked on ${d.reservationDate} at ${d.timeSlot}. Choose another table.`,
+        });
+        return;
+      }
+      assignedTableName = tbl.name;
+    }
+
     const code = `MG-RES-${Math.floor(1000 + Math.random() * 9000)}`;
     const [created] = await db
       .insert(reservationsTable)
@@ -312,6 +397,8 @@ router.post("/reservations", async (req: Request, res: Response) => {
         guestCount: d.guestCount,
         seatingPreference: d.seatingPreference ?? null,
         specialRequest: d.specialRequest ?? null,
+        tableId: requestedTableId,
+        tableName: assignedTableName,
         status: "confirmed",
       })
       .returning();
@@ -336,6 +423,15 @@ router.patch("/reservations/:id", async (req: Request, res: Response) => {
       return;
     }
 
+    const [current] = await db
+      .select()
+      .from(reservationsTable)
+      .where(eq(reservationsTable.id, params.data.id));
+    if (!current) {
+      res.status(404).json({ error: "Reservation not found" });
+      return;
+    }
+
     const updates: Record<string, unknown> = {};
     if (parsed.data.status !== undefined) updates.status = parsed.data.status;
     if (parsed.data.specialRequest !== undefined) updates.specialRequest = parsed.data.specialRequest;
@@ -346,7 +442,31 @@ router.patch("/reservations/:id", async (req: Request, res: Response) => {
           .select()
           .from(restaurantTablesTable)
           .where(eq(restaurantTablesTable.id, parsed.data.tableId));
-        updates.tableName = tbl?.name ?? null;
+        if (!tbl) {
+          res.status(404).json({ error: "Selected table not found" });
+          return;
+        }
+        // Prevent double-booking the same table on the same date + time slot!
+        const activeStatuses = new Set(["pending", "confirmed", "seated"]);
+        const branchBookings = await db
+          .select()
+          .from(reservationsTable)
+          .where(eq(reservationsTable.branchId, current.branchId));
+        const conflict = branchBookings.find(
+          (r) =>
+            r.id !== current.id &&
+            activeStatuses.has(r.status) &&
+            r.reservationDate === current.reservationDate &&
+            r.timeSlot === current.timeSlot &&
+            r.tableId === parsed.data.tableId,
+        );
+        if (conflict) {
+          res.status(409).json({
+            error: `Table ${tbl.name} is already booked by ${conflict.customerName} on ${current.reservationDate} at ${current.timeSlot}.`,
+          });
+          return;
+        }
+        updates.tableName = tbl.name;
       } else {
         updates.tableName = null;
       }
@@ -366,6 +486,17 @@ router.patch("/reservations/:id", async (req: Request, res: Response) => {
   } catch (err) {
     req.log.error({ err }, "Failed to update reservation");
     res.status(500).json({ error: "Failed to update reservation" });
+  }
+});
+
+router.delete("/reservations/:id", async (req: Request, res: Response) => {
+  try {
+    const id = Number(req.params.id);
+    await db.delete(reservationsTable).where(eq(reservationsTable.id, id));
+    res.json({ deleted: true });
+  } catch (err) {
+    req.log.error({ err }, "Failed to delete reservation");
+    res.status(500).json({ error: "Failed to delete reservation" });
   }
 });
 

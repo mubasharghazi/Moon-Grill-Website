@@ -284,11 +284,19 @@ export const erpApi = {
     req<InventoryResponse>(`/inventory${branchId ? `?branchId=${branchId}` : ""}`),
   createInventoryItem: (body: Record<string, unknown>) =>
     req<InventoryItemRecord>("/inventory/items", { method: "POST", body: JSON.stringify(body) }),
+  updateInventoryItem: (id: number, body: Record<string, unknown>) =>
+    req<InventoryItemRecord>(`/inventory/items/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  deleteInventoryItem: (id: number) =>
+    req<{ deleted: boolean }>(`/inventory/items/${id}`, { method: "DELETE" }),
   recordStockMovement: (body: Record<string, unknown>) =>
     req<{ movement: StockMovementRecord; currentStock: number }>("/inventory/movements", {
       method: "POST",
       body: JSON.stringify(body),
     }),
+
+  // Tables & Reservations delete helpers
+  deleteTable: (id: number) => req<{ deleted: boolean }>(`/tables/${id}`, { method: "DELETE" }),
+  deleteReservation: (id: number) => req<{ deleted: boolean }>(`/reservations/${id}`, { method: "DELETE" }),
 
   // Recipes
   getRecipes: () => req<RecipeRecord[]>("/recipes"),
@@ -301,6 +309,10 @@ export const erpApi = {
     req<PurchasingResponse>(`/purchasing${branchId ? `?branchId=${branchId}` : ""}`),
   createSupplier: (body: Record<string, unknown>) =>
     req("/purchasing/suppliers", { method: "POST", body: JSON.stringify(body) }),
+  updateSupplier: (id: number, body: Record<string, unknown>) =>
+    req(`/purchasing/suppliers/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  deleteSupplier: (id: number) =>
+    req<{ deleted: boolean }>(`/purchasing/suppliers/${id}`, { method: "DELETE" }),
   createPurchaseOrder: (body: Record<string, unknown>) =>
     req("/purchasing/orders", { method: "POST", body: JSON.stringify(body) }),
   receivePurchaseOrder: (id: number, invoiceNumber?: string) =>
@@ -318,6 +330,8 @@ export const erpApi = {
     req("/hr/employees", { method: "POST", body: JSON.stringify(body) }),
   updateEmployee: (id: number, body: Record<string, unknown>) =>
     req(`/hr/employees/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  deleteEmployee: (id: number) =>
+    req<{ deleted: boolean }>(`/hr/employees/${id}`, { method: "DELETE" }),
   recordAttendance: (body: Record<string, unknown>) =>
     req("/hr/attendance", { method: "POST", body: JSON.stringify(body) }),
   createLeave: (body: Record<string, unknown>) =>
@@ -333,6 +347,8 @@ export const erpApi = {
     req<FinanceResponse>(`/finance${branchId ? `?branchId=${branchId}` : ""}`),
   createFinanceTransaction: (body: Record<string, unknown>) =>
     req("/finance/transactions", { method: "POST", body: JSON.stringify(body) }),
+  deleteFinanceTransaction: (id: number) =>
+    req<{ deleted: boolean }>(`/finance/transactions/${id}`, { method: "DELETE" }),
 
   // Staff Auth
   authMe: () => req<{ authenticated: boolean; user: StaffSessionUser | null }>("/auth/me"),

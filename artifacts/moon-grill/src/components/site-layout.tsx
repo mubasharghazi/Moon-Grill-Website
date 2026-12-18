@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/compone
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ShoppingBag, MapPin, Phone, Clock, Menu as MenuIcon, X, Minus, Plus, Trash2, Navigation, LayoutDashboard, ChevronDown, Home as HomeIcon, UtensilsCrossed, Search as TrackIcon } from "lucide-react";
+import { ShoppingBag, MapPin, Phone, Clock, Menu as MenuIcon, X, Minus, Plus, Trash2, Navigation, LayoutDashboard, ChevronDown, Home as HomeIcon, UtensilsCrossed, Search as TrackIcon, ArrowRight } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { img, pkr } from "@/lib/format";
 import { Moon } from "@/components/pill";
@@ -191,63 +191,118 @@ export function SiteLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-[100dvh] flex flex-col bg-background grain pb-16 lg:pb-0">
-      <div className="hidden sm:block bg-[hsl(22_28%_13%)] text-[hsl(40_50%_90%)] text-xs">
+      <div className="hidden sm:block bg-[#331a0b] text-[#f5e7d3] text-xs font-medium">
         <div className="mx-auto max-w-7xl px-4 py-2 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-4 min-w-0">
+          <div className="flex items-center gap-3 min-w-0">
             {branch ? (
               <>
-                <span className="hidden sm:flex items-center gap-1.5 truncate"><MapPin className="h-3.5 w-3.5 text-accent" />{branch.address}</span>
-                <span className="flex items-center gap-1.5"><Phone className="h-3.5 w-3.5 text-accent" />{branch.phone}</span>
-                <span className="hidden md:flex items-center gap-1.5"><Clock className="h-3.5 w-3.5 text-accent" />{branch.openingHours}</span>
+                <span className="hidden sm:flex items-center gap-1.5 truncate"><MapPin className="h-3.5 w-3.5 text-amber-400 shrink-0" />{branch.address}</span>
+                <span className="text-white/25 hidden sm:inline">|</span>
+                <span className="flex items-center gap-1.5 shrink-0"><Phone className="h-3.5 w-3.5 text-amber-400 shrink-0" />{branch.phone}</span>
+                <span className="text-white/25 hidden md:inline">|</span>
+                <span className="hidden md:flex items-center gap-1.5 shrink-0"><Clock className="h-3.5 w-3.5 text-amber-400 shrink-0" />{branch.openingHours}</span>
               </>
             ) : <span>Charcoal karahi, prime steaks & Turkish kunafa — Zafarwal & Jassar</span>}
           </div>
-          {branch && <span className={cn("shrink-0 font-semibold", branch.isOpen ? "text-emerald-300" : "text-rose-300")}>{branch.isOpen ? (branch.acceptingOrders ? "Open · taking orders" : "Open · orders paused") : "Closed now"}</span>}
+          {branch && (
+            <span className="shrink-0 inline-flex items-center gap-1.5 font-semibold">
+              <span className={cn("h-2 w-2 rounded-full", branch.isOpen ? "bg-emerald-400" : "bg-rose-400")} />
+              <span className={branch.isOpen ? "text-emerald-200" : "text-rose-200"}>
+                {branch.isOpen ? (branch.acceptingOrders ? "Open · Taking Orders" : "Open · Orders Paused") : "Closed Now"}
+              </span>
+            </span>
+          )}
         </div>
       </div>
-      <header className={cn("sticky top-0 z-40 transition-all", scrolled ? "bg-background/95 backdrop-blur border-b shadow-sm" : "bg-background border-b sm:border-b-0")}>
-        <div className="mx-auto max-w-7xl px-3 sm:px-4 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
-          <Link href="/" className="flex items-center gap-2 shrink-0" data-testid="link-logo">
-            <Moon className="h-9 sm:h-11 w-auto" />
-            <span className="font-display text-2xl leading-none hidden md:inline">Moon Grill</span>
+      <header className={cn("sticky top-0 z-40 transition-all bg-[#fffdf9] border-b border-border/80", scrolled && "shadow-md")}>
+        <div className="mx-auto max-w-7xl px-3 sm:px-4 h-16 sm:h-[72px] flex items-center justify-between gap-2 sm:gap-4">
+          <Link href="/" className="flex items-center gap-2.5 shrink-0" data-testid="link-logo">
+            <Moon className="h-10 sm:h-12 w-auto" />
+            <span className="font-display text-2xl sm:text-[26px] font-bold tracking-tight leading-none text-foreground hidden md:inline">Moon Grill</span>
           </Link>
 
           {/* Mobile Center Branch Name Pill (between logo and cart/menu icons) */}
           <button
             onClick={() => setBranchPickerOpen(true)}
             data-testid="button-switch-branch-mobile"
-            className="flex md:hidden items-center justify-center gap-1 rounded-full border border-primary/30 bg-card px-3 py-1.5 text-xs font-semibold text-foreground shadow-sm max-w-[54vw] min-w-0"
+            className="flex md:hidden items-center justify-center gap-1 rounded-full border border-primary/35 bg-card px-3 py-1.5 text-xs font-bold text-foreground shadow-sm max-w-[54vw] min-w-0"
           >
             <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
             <span className="truncate">{shortBranchName}</span>
             <ChevronDown className="h-3 w-3 text-muted-foreground shrink-0" />
           </button>
 
-          {/* Desktop Branch Picker */}
-          <button onClick={() => setBranchPickerOpen(true)} data-testid="button-switch-branch"
-            className="hidden md:flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs hover:border-primary transition-colors max-w-[220px]">
-            <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
-            <span className="truncate">{branch?.name ?? "Select branch"}</span>
-            <ChevronDown className="h-3 w-3 shrink-0" />
-          </button>
-          <nav className="hidden lg:flex items-center gap-1 mx-auto">
+          {/* Bold, Clearly Visible Desktop Navigation */}
+          <nav className="hidden lg:flex items-center gap-1.5 mx-auto">
             {NAV.map((n) => (
-              <Link key={n.href} href={n.href} data-testid={`link-nav-${n.label.toLowerCase().replace(" ", "-")}`}
-                className={cn("relative px-3 py-2 text-sm transition-colors hover:text-primary", loc === n.href && "text-primary after:absolute after:left-3 after:right-3 after:-bottom-0.5 after:h-px after:bg-accent")}>
+              <Link
+                key={n.href}
+                href={n.href}
+                data-testid={`link-nav-${n.label.toLowerCase().replace(" ", "-")}`}
+                className={cn(
+                  "relative px-3.5 py-2 text-[15px] font-bold tracking-tight transition-colors hover:text-primary",
+                  loc === n.href
+                    ? "text-primary after:absolute after:left-3.5 after:right-3.5 after:-bottom-0.5 after:h-[2.5px] after:rounded-full after:bg-primary"
+                    : "text-foreground/90",
+                )}
+              >
                 {n.label}
               </Link>
             ))}
           </nav>
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <Link href="/admin" data-testid="link-admin" className="hidden sm:flex items-center gap-1.5 text-xs text-muted-foreground hover:text-primary px-2">
-              <LayoutDashboard className="h-4 w-4" /> Admin Portal
-            </Link>
-            <Link href="/reservations" data-testid="link-book-table" className="hidden sm:inline-flex h-9 items-center rounded-full border border-primary px-4 text-sm text-primary hover:bg-primary hover:text-primary-foreground transition-colors">Book a Table</Link>
-            <button onClick={() => setCartOpen(true)} data-testid="button-cart" className={cn("relative h-9 w-9 sm:h-10 sm:w-10 grid place-items-center rounded-full bg-primary text-primary-foreground transition-transform", bump && "scale-110")}>
-              <ShoppingBag className="h-4 w-4" />
-              {count > 0 && <span className="absolute -top-1 -right-1 h-5 min-w-5 px-1 rounded-full bg-accent text-accent-foreground text-[11px] font-bold grid place-items-center" data-testid="text-cart-count">{count}</span>}
+
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            {/* Desktop Branch Picker */}
+            <button
+              onClick={() => setBranchPickerOpen(true)}
+              data-testid="button-switch-branch"
+              className="hidden md:flex items-center gap-1.5 rounded-full border border-border bg-white px-3.5 py-2 text-xs font-bold text-foreground hover:border-primary transition-colors max-w-[190px]"
+            >
+              <span className="truncate">{shortBranchName}</span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             </button>
-            <button className="lg:hidden p-1.5" onClick={() => setMobile((m) => !m)} data-testid="button-mobile-menu">{mobile ? <X className="h-5 w-5" /> : <MenuIcon className="h-5 w-5" />}</button>
+
+            <span className="hidden md:block h-6 w-px bg-border" />
+
+            <Link
+              href="/admin"
+              data-testid="link-admin"
+              title="Staff & Admin Portal"
+              className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-foreground/80 hover:text-primary px-2 py-1.5 rounded-lg hover:bg-muted/60 transition-colors"
+            >
+              <LayoutDashboard className="h-4 w-4" /> Admin
+            </Link>
+
+            <button
+              onClick={() => setCartOpen(true)}
+              data-testid="button-cart"
+              className={cn(
+                "relative h-10 w-10 grid place-items-center rounded-full border border-border bg-white text-foreground hover:border-primary transition-transform",
+                bump && "scale-110",
+              )}
+            >
+              <ShoppingBag className="h-4 w-4" />
+              {count > 0 && (
+                <span
+                  className="absolute -top-1 -right-1 h-5 min-w-5 px-1 rounded-full bg-primary text-primary-foreground text-[11px] font-bold grid place-items-center"
+                  data-testid="text-cart-count"
+                >
+                  {count}
+                </span>
+              )}
+            </button>
+
+            <Link
+              href="/menu"
+              data-testid="link-order-online"
+              className="hidden sm:inline-flex h-10 items-center gap-1.5 rounded-full bg-primary px-5 text-sm font-bold text-primary-foreground shadow-sm hover:opacity-95 transition-opacity"
+            >
+              Order Online <ArrowRight className="h-4 w-4" />
+            </Link>
+
+            <button className="lg:hidden p-1.5" onClick={() => setMobile((m) => !m)} data-testid="button-mobile-menu">
+              {mobile ? <X className="h-5 w-5" /> : <MenuIcon className="h-5 w-5" />}
+            </button>
           </div>
         </div>
         {mobile && (

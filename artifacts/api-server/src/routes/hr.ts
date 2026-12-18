@@ -367,4 +367,15 @@ router.patch("/hr/payroll/:id/pay", async (req: Request, res: Response) => {
   }
 });
 
+router.delete("/hr/employees/:id", async (req: Request, res: Response) => {
+  try {
+    const id = Number(req.params.id);
+    await db.delete(employeesTable).where(eq(employeesTable.id, id));
+    res.json({ deleted: true });
+  } catch (err) {
+    req.log.error({ err }, "Failed to delete employee");
+    res.status(500).json({ error: "Failed to delete employee" });
+  }
+});
+
 export default router;

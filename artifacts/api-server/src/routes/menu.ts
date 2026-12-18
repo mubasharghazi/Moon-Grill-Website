@@ -292,11 +292,24 @@ router.post("/menu/categories", async (req: Request, res: Response) => {
       res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid category" });
       return;
     }
+    const existingCats = await db.select().from(menuCategoriesTable);
+    const trimmedName = parsed.data.name.trim();
+    const trimmedSlug = parsed.data.slug.trim().toLowerCase();
+    if (
+      existingCats.some(
+        (c) =>
+          c.name.trim().toLowerCase() === trimmedName.toLowerCase() ||
+          c.slug.trim().toLowerCase() === trimmedSlug,
+      )
+    ) {
+      res.status(409).json({ error: `Category "${trimmedName}" already exists. Duplicate categories are not allowed.` });
+      return;
+    }
     const [created] = await db
       .insert(menuCategoriesTable)
       .values({
-        name: parsed.data.name,
-        slug: parsed.data.slug,
+        name: trimmedName,
+        slug: trimmedSlug,
         description: parsed.data.description ?? null,
         imageUrl: parsed.data.imageUrl ?? null,
         sortOrder: parsed.data.sortOrder ?? 0,

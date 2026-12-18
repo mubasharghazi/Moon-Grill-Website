@@ -127,12 +127,23 @@ router.post("/inventory/items", async (req: Request, res: Response) => {
       return;
     }
     const d = parsed.data;
+    const existingItems = await db.select().from(inventoryItemsTable);
+    if (
+      existingItems.some(
+        (it) =>
+          it.sku.trim().toLowerCase() === d.sku.trim().toLowerCase() ||
+          it.name.trim().toLowerCase() === d.name.trim().toLowerCase(),
+      )
+    ) {
+      res.status(409).json({ error: `Ingredient "${d.name}" or SKU "${d.sku}" already exists.` });
+      return;
+    }
     const [created] = await db
       .insert(inventoryItemsTable)
       .values({
         branchId: d.branchId ?? null,
-        sku: d.sku,
-        name: d.name,
+        sku: d.sku.trim(),
+        name: d.name.trim(),
         category: d.category,
         unit: d.unit,
         currentStock: d.currentStock,
@@ -164,6 +175,41 @@ router.post("/inventory/items", async (req: Request, res: Response) => {
   } catch (err) {
     req.log.error({ err }, "Failed to create inventory item");
     res.status(500).json({ error: "Failed to create inventory item" });
+  }
+});
+
+router.patch("/inventory/items/:id", async (req: Request, res: Response) => {
+  try {
+    const id = Number(req.params.id);
+    const parsed = CreateInventorySchema.partial().safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid update" });
+      return;
+    }
+    const [updated] = await db
+      .update(inventoryItemsTable)
+      .set({ ...parsed.data, updatedAt: new Date() })
+      .where(eq(inventoryItemsTable.id, id))
+      .returning();
+    if (!updated) {
+      res.status(404).json({ error: "Ingredient not found" });
+      return;
+    }
+    res.json(updated);
+  } catch (err) {
+    req.log.error({ err }, "Failed to update inventory item");
+    res.status(500).json({ error: "Failed to update ingredient" });
+  }
+});
+
+router.delete("/inventory/items/:id", async (req: Request, res: Response) => {
+  try {
+    const id = Number(req.params.id);
+    await db.delete(inventoryItemsTable).where(eq(inventoryItemsTable.id, id));
+    res.json({ deleted: true });
+  } catch (err) {
+    req.log.error({ err }, "Failed to delete inventory item");
+    res.status(500).json({ error: "Failed to delete ingredient" });
   }
 });
 

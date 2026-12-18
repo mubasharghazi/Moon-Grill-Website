@@ -328,4 +328,35 @@ router.post("/purchasing/payments", async (req: Request, res: Response) => {
   }
 });
 
+router.patch("/purchasing/suppliers/:id", async (req: Request, res: Response) => {
+  try {
+    const id = Number(req.params.id);
+    const parsed = CreateSupplierSchema.partial().safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid supplier update" });
+      return;
+    }
+    const [updated] = await db.update(suppliersTable).set(parsed.data).where(eq(suppliersTable.id, id)).returning();
+    if (!updated) {
+      res.status(404).json({ error: "Supplier not found" });
+      return;
+    }
+    res.json(updated);
+  } catch (err) {
+    req.log.error({ err }, "Failed to update supplier");
+    res.status(500).json({ error: "Failed to update supplier" });
+  }
+});
+
+router.delete("/purchasing/suppliers/:id", async (req: Request, res: Response) => {
+  try {
+    const id = Number(req.params.id);
+    await db.delete(suppliersTable).where(eq(suppliersTable.id, id));
+    res.json({ deleted: true });
+  } catch (err) {
+    req.log.error({ err }, "Failed to delete supplier");
+    res.status(500).json({ error: "Failed to delete supplier" });
+  }
+});
+
 export default router;

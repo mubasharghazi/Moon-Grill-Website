@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request, type Response } from "express";
-import { desc } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { z } from "zod/v4";
 import {
   db,
@@ -163,6 +163,17 @@ router.post("/finance/transactions", async (req: Request, res: Response) => {
   } catch (err) {
     req.log.error({ err }, "Failed to record finance transaction");
     res.status(500).json({ error: "Failed to record transaction" });
+  }
+});
+
+router.delete("/finance/transactions/:id", async (req: Request, res: Response) => {
+  try {
+    const id = Number(req.params.id);
+    await db.delete(financeTransactionsTable).where(eq(financeTransactionsTable.id, id));
+    res.json({ deleted: true });
+  } catch (err) {
+    req.log.error({ err }, "Failed to delete transaction");
+    res.status(500).json({ error: "Failed to delete transaction" });
   }
 });
 

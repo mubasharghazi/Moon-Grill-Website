@@ -5,7 +5,7 @@ import { useAdminScope } from "@/lib/store";
 import { erpApi } from "@/lib/erp-api";
 import { rs } from "@/lib/format";
 import { useToast } from "@/hooks/use-toast";
-import { AlertTriangle, Clock, Package, Plus, Trash2, ArrowDownUp, X } from "lucide-react";
+import { AlertTriangle, Clock, Package, Plus, Trash2, ArrowDownUp, Pencil, X } from "lucide-react";
 
 const CATEGORIES = ["Meat & Poultry", "Spices & Dry Goods", "Dairy & Cheese", "Produce", "Packaging", "Beverages"];
 const UNITS = ["kg", "g", "litre", "ml", "piece", "pack"];
@@ -16,6 +16,7 @@ export default function InventoryPage() {
   const qc = useQueryClient();
   const [tab, setTab] = useState<"stock" | "movements" | "wastage">("stock");
   const [showAdd, setShowAdd] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
   const [moveModal, setMoveModal] = useState<{ itemId: number; itemName: string; unit: string; defaultType: string } | null>(null);
 
   const { data, isLoading } = useQuery({
@@ -51,8 +52,8 @@ export default function InventoryPage() {
   });
 
   const addItem = useMutation({
-    mutationFn: () =>
-      erpApi.createInventoryItem({
+    mutationFn: () => {
+      const payload = {
         branchId: scope,
         sku: form.sku || `ING-${Date.now().toString().slice(-4)}`,
         name: form.name,
@@ -64,14 +65,26 @@ export default function InventoryPage() {
         unitCost: Number(form.unitCost) || 0,
         supplierId: form.supplierId ? Number(form.supplierId) : null,
         expiryDate: form.expiryDate || null,
-      }),
+      };
+      return editingId ? erpApi.updateInventoryItem(editingId, payload) : erpApi.createInventoryItem(payload);
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["erp", "inventory"] });
       setShowAdd(false);
+      setEditingId(null);
       setForm({ sku: "", name: "", category: "Meat & Poultry", unit: "kg", currentStock: "0", minStock: "5", reorderQty: "20", unitCost: "0", supplierId: "", expiryDate: "" });
-      toast({ title: "Ingredient added to inventory" });
+      toast({ title: editingId ? "Ingredient updated" : "Ingredient added to inventory" });
     },
-    onError: (e: Error) => toast({ title: "Failed to add item", description: e.message, variant: "destructive" }),
+    onError: (e: Error) => toast({ title: "Failed to save item", description: e.message, variant: "destructive" }),
+  });
+
+  const deleteItem = useMutation({
+    mutationFn: (id: number) => erpApi.deleteInventoryItem(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["erp", "inventory"] });
+      toast({ title: "Ingredient deleted" });
+    },
+    onError: (e: Error) => toast({ title: "Could not delete", description: e.message, variant: "destructive" }),
   });
 
   const recordMove = useMutation({
@@ -260,9 +273,38 @@ export default function InventoryPage() {
                             setMoveForm({ movementType: "wastage", quantity: "1", reason: "Spoiled / damaged", reference: "", expiryDate: "" });
                             setMoveModal({ itemId: it.id, itemName: it.name, unit: it.unit, defaultType: "wastage" });
                           }}
-                          className="rounded-md border border-rose-200 text-rose-700 px-2.5 py-1 text-[11px] font-medium hover:bg-rose-50"
+                          className="rounded-md border border-rose-200 text-rose-700 px-2 py-1 text-[11px] font-medium hover:bg-rose-50"
                         >
-                          Log Wastage
+                          Wastage
+                        </button>
+                        <button
+                          onClick={() => {
+                            setEditingId(it.id);
+                            setForm({
+                              sku: it.sku,
+                              name: it.name,
+                              category: it.category,
+                              unit: it.unit,
+                              currentStock: String(it.currentStock),
+                              minStock: String(it.minStock),
+                              reorderQty: String(it.reorderQty),
+                              unitCost: String(it.unitCost),
+                              supplierId: it.supplierId ? String(it.supplierId) : "",
+                              expiryDate: it.expiryDate ?? "",
+                            });
+                            setShowAdd(true);
+                          }}
+                          className="rounded-md border px-2 py-1 text-[11px] hover:border-primary"
+                          title="Edit ingredient"
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                        <button
+                          onClick={() => confirm(`Delete ${it.name}?`) && deleteItem.mutate(it.id)}
+                          className="rounded-md border border-rose-200 text-rose-700 px-2 py-1 text-[11px] hover:bg-rose-50"
+                          title="Delete ingredient"
+                        >
+                          <Trash2 className="h-3 w-3" />
                         </button>
                       </div>
                     </td>
