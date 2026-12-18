@@ -298,6 +298,22 @@ export const erpApi = {
   deleteTable: (id: number) => req<{ deleted: boolean }>(`/tables/${id}`, { method: "DELETE" }),
   deleteReservation: (id: number) => req<{ deleted: boolean }>(`/reservations/${id}`, { method: "DELETE" }),
 
+  // Add new items or attached takeaway parcel to an existing order
+  addOrderItems: (
+    orderId: number,
+    body: {
+      asTakeAway?: boolean;
+      items: Array<{
+        menuItemId: number;
+        variantId?: number | null;
+        addonOptionIds?: number[];
+        quantity: number;
+        specialInstructions?: string | null;
+        isTakeAway?: boolean;
+      }>;
+    },
+  ) => req<unknown>(`/orders/${orderId}/items`, { method: "POST", body: JSON.stringify(body) }),
+
   // Recipes
   getRecipes: () => req<RecipeRecord[]>("/recipes"),
   createRecipe: (body: Record<string, unknown>) =>

@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  useGetBranchMenu, getGetBranchMenuQueryKey, useListTables, getListTablesQueryKey, useCreateOrder, getListOrdersQueryKey,
+  useGetBranchMenu, getGetBranchMenuQueryKey, useListTables, getListTablesQueryKey, useCreateOrder, getListOrdersQueryKey, useListOrders,
   type CustomerMenuItem, type OrderCreateInputOrderType, type OrderCreateInputPaymentMethod,
 } from "@workspace/api-client-react";
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,7 @@ import { Minus, Plus, Trash2, Search } from "lucide-react";
 import { AdminLayout } from "@/components/admin-layout";
 import { ItemCustomizer, type CustomizedLine } from "@/components/item-customizer";
 import { useAdminScope } from "@/lib/store";
+import { erpApi } from "@/lib/erp-api";
 import { img, pkr, uid, errMsg, METHOD_LABEL } from "@/lib/format";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -26,6 +27,10 @@ export default function POS() {
   const { data, isLoading } = useGetBranchMenu(p, { query: { enabled: !!scope, queryKey: getGetBranchMenuQueryKey(p) } });
   const tp = { branchId };
   const { data: tables } = useListTables(tp, { query: { enabled: !!scope, queryKey: getListTablesQueryKey(tp) } });
+  const op = { branchId };
+  const { data: openOrders = [] } = useListOrders(op, { query: { enabled: !!scope, queryKey: getListOrdersQueryKey(op) } });
+  const activeOrders = useMemo(() => openOrders.filter((o) => !["completed", "cancelled"].includes(o.status)), [openOrders]);
+
   const create = useCreateOrder();
   const idem = useRef(uid());
 
@@ -35,11 +40,38 @@ export default function POS() {
   const [lines, setLines] = useState<Line[]>([]);
   const [type, setType] = useState<OrderCreateInputOrderType>("dine_in");
   const [table, setTable] = useState("");
+  const [appendOrderId, setAppendOrderId] = useState<string>("");
+  const [packAsTakeAway, setPackAsTakeAway] = useState(false);
   const [name, setName] = useState("Walk-in Guest");
   const [phone, setPhone] = useState("00000");
   const [addr, setAddr] = useState("");
   const [zone, setZone] = useState("");
   const [pay, setPay] = useState<OrderCreateInputPaymentMethod>("cash_at_restaurant");
+
+  const appendMut = useMutation({
+    mutationFn: (orderId: number) =>
+      erpApi.addOrderItems(orderId, {
+        asTakeAway: packAsTakeAway || type === "pickup",
+        items: lines.map((l) => ({
+          menuItemId: l.menuItemId,
+          variantId: l.variantId,
+          addonOptionIds: l.addonOptionIds,
+          quantity: l.quantity,
+          specialInstructions: l.specialInstructions || null,
+          isTakeAway: packAsTakeAway || type === "pickup",
+        })),
+      }),
+    onSuccess: () => {
+      toast({
+        title: packAsTakeAway || type === "pickup" ? "Take Away parcel added to existing order" : "New items added to existing order",
+      });
+      setLines([]);
+      setAppendOrderId("");
+      setPackAsTakeAway(false);
+      qc.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+    },
+    onError: (e: Error) => toast({ title: "Could not add items", description: e.message, variant: "destructive" }),
+  });
 
   const items = useMemo(() => (data?.items ?? []).filter((i) => (cat == null || i.categoryId === cat) && (!q || i.name.toLowerCase().includes(q.toLowerCase()))), [data, cat, q]);
   const sub = lines.reduce((a, l) => a + l.unitPrice * l.quantity, 0);
@@ -58,10 +90,20 @@ export default function POS() {
   }
   function submit() {
     if (!lines.length) return;
+    if (appendOrderId) {
+      appendMut.mutate(Number(appendOrderId));
+      return;
+    }
+    const tableTag =
+      type === "dine_in"
+        ? table || "Walk-in"
+        : type === "pickup" && table
+          ? `${table} (Take Away)`
+          : null;
     create.mutate({ data: {
       idempotencyKey: idem.current, branchId, channel: "pos", orderType: type, paymentMethod: pay,
       customerName: name || "Walk-in Guest", customerPhone: phone.length >= 5 ? phone : "00000",
-      tableNumber: type === "dine_in" ? table || "Walk-in" : null,
+      tableNumber: tableTag,
       deliveryAddress: type === "delivery" ? addr : null, deliveryZone: type === "delivery" ? zone || null : null,
       items: lines.map((l) => ({ menuItemId: l.menuItemId, variantId: l.variantId, addonOptionIds: l.addonOptionIds, quantity: l.quantity, specialInstructions: l.specialInstructions || null })),
     } }, {
@@ -103,13 +145,52 @@ export default function POS() {
             {(["dine_in", "pickup", "delivery"] as const).map((t) => <button key={t} onClick={() => setType(t)} data-testid={`pos-type-${t}`} className={cn("rounded-md py-2 text-xs font-semibold", type === t ? "bg-primary text-primary-foreground" : "bg-secondary")}>{t === "dine_in" ? "Dine-in" : t === "pickup" ? "Takeaway" : "Delivery"}</button>)}
           </div>
           <div className="p-3 border-b space-y-2">
-            {type === "dine_in" && (
-              <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
-                <button onClick={() => setTable("")} className={cn("rounded-md border px-2 py-1 text-xs", !table && "bg-foreground text-background")}>Walk-in</button>
-                {tables?.map((t) => <button key={t.id} onClick={() => setTable(t.name)} data-testid={`pos-table-${t.id}`} className={cn("rounded-md border px-2 py-1 text-xs", table === t.name ? "bg-foreground text-background" : t.status === "available" ? "border-emerald-400" : "opacity-60")}>{t.name}</button>)}
+            {activeOrders.length > 0 && (
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold text-muted-foreground block">
+                  New Ticket or Add to Existing Order:
+                </label>
+                <select
+                  value={appendOrderId}
+                  onChange={(e) => setAppendOrderId(e.target.value)}
+                  className="h-8 w-full rounded-md border bg-background px-2 text-xs font-medium"
+                  data-testid="select-pos-append-order"
+                >
+                  <option value="">+ Create New Order</option>
+                  {activeOrders.map((ao) => (
+                    <option key={ao.id} value={ao.id}>
+                      Add to {ao.orderNumber} ({ao.tableNumber ? `Table ${ao.tableNumber}` : ao.customerName})
+                    </option>
+                  ))}
+                </select>
+                {appendOrderId && (
+                  <label className="flex items-center gap-2 text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={packAsTakeAway}
+                      onChange={(e) => setPackAsTakeAway(e.target.checked)}
+                    />
+                    Pack these added items as Take Away Parcel
+                  </label>
+                )}
               </div>
             )}
-            <div className="grid grid-cols-2 gap-2"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" className="h-8 text-xs" data-testid="pos-name" /><Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Phone" className="h-8 text-xs" data-testid="pos-phone" /></div>
+            {!appendOrderId && (type === "dine_in" || type === "pickup") && (
+              <div className="space-y-1">
+                <label className="text-[11px] font-medium text-muted-foreground block">
+                  {type === "pickup" ? "Attach Take Away to Table (Optional):" : "Select Table:"}
+                </label>
+                <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+                  <button onClick={() => setTable("")} className={cn("rounded-md border px-2 py-1 text-xs", !table && "bg-foreground text-background")}>
+                    {type === "pickup" ? "No Table" : "Walk-in"}
+                  </button>
+                  {tables?.map((t) => <button key={t.id} onClick={() => setTable(t.name)} data-testid={`pos-table-${t.id}`} className={cn("rounded-md border px-2 py-1 text-xs", table === t.name ? "bg-foreground text-background" : t.status === "available" ? "border-emerald-400" : "opacity-60")}>{t.name}</button>)}
+                </div>
+              </div>
+            )}
+            {!appendOrderId && (
+              <div className="grid grid-cols-2 gap-2"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" className="h-8 text-xs" data-testid="pos-name" /><Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Phone (optional)" className="h-8 text-xs" data-testid="pos-phone" /></div>
+            )}
             {type === "delivery" && (<><Input value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="Address" className="h-8 text-xs" />
               <select value={zone} onChange={(e) => setZone(e.target.value)} className="h-8 w-full rounded-md border bg-card px-2 text-xs"><option value="">Zone</option>{data?.branch.deliveryZones.map((z) => <option key={z.name} value={z.name}>{z.name} ({pkr(z.fee)})</option>)}</select></>)}
           </div>
@@ -132,7 +213,15 @@ export default function POS() {
             <div className="grid grid-cols-2 gap-1">{pays.map((m) => <button key={m} onClick={() => setPay(m)} data-testid={`pos-pay-${m}`} className={cn("rounded-md border py-1.5 text-[11px] font-medium", pay === m && "bg-foreground text-background")}>{METHOD_LABEL[m]}</button>)}</div>
             <div className="flex justify-between text-lg font-semibold pt-1"><span>Subtotal</span><span className="tabular-nums">{pkr(sub)}</span></div>
             <p className="text-[11px] text-muted-foreground -mt-1">Tax and service applied by server.</p>
-            <Button className="w-full h-12 text-base" disabled={!lines.length || create.isPending} onClick={submit} data-testid="button-pos-submit">{create.isPending ? "Sending..." : "Charge & send to kitchen"}</Button>
+            <Button className="w-full h-12 text-base" disabled={!lines.length || create.isPending || appendMut.isPending} onClick={submit} data-testid="button-pos-submit">
+              {create.isPending || appendMut.isPending
+                ? "Sending..."
+                : appendOrderId
+                  ? packAsTakeAway
+                    ? "Add Take Away Parcel to Order"
+                    : "Add Items to Existing Order"
+                  : "Charge & send to kitchen"}
+            </Button>
           </div>
         </aside>
       </div>

@@ -394,6 +394,168 @@ router.post("/orders", async (req: Request, res: Response) => {
   }
 });
 
+// ── Add Items (or Attached Take Away Parcel) to an Existing Order ───────────
+router.post("/orders/:id/items", async (req: Request, res: Response) => {
+  try {
+    await ensureSeeded();
+    const orderId = Number(req.params.id);
+    if (!orderId || Number.isNaN(orderId)) {
+      res.status(400).json({ error: "Invalid order ID" });
+      return;
+    }
+
+    const [order] = await db.select().from(ordersTable).where(eq(ordersTable.id, orderId));
+    if (!order) {
+      res.status(404).json({ error: "Order not found" });
+      return;
+    }
+    if (order.status === "cancelled") {
+      res.status(400).json({ error: "Cannot add items to a cancelled order." });
+      return;
+    }
+
+    const rawItems = Array.isArray(req.body?.items) ? req.body.items : [];
+    const asTakeAway = Boolean(req.body?.asTakeAway);
+    if (rawItems.length === 0) {
+      res.status(400).json({ error: "Please select at least one item to add." });
+      return;
+    }
+
+    const [branch] = await db.select().from(branchesTable).where(eq(branchesTable.id, order.branchId));
+    const itemIds: number[] = [...new Set<number>(rawItems.map((i: { menuItemId: number }) => Number(i.menuItemId)).filter(Boolean))];
+    const [dbItems, dbVariants, dbBranchSettings, dbAddonGroups, dbAddonOptions] = await Promise.all([
+      db.select().from(menuItemsTable).where(inArray(menuItemsTable.id, itemIds)),
+      db.select().from(menuVariantsTable).where(inArray(menuVariantsTable.menuItemId, itemIds)),
+      db
+        .select()
+        .from(branchMenuItemsTable)
+        .where(and(eq(branchMenuItemsTable.branchId, order.branchId), inArray(branchMenuItemsTable.menuItemId, itemIds))),
+      db.select().from(addonGroupsTable),
+      db.select().from(addonOptionsTable),
+    ]);
+
+    const itemMap = new Map(dbItems.map((i) => [i.id, i]));
+    const variantMap = new Map(dbVariants.map((v) => [v.id, v]));
+    const branchSettingMap = new Map(dbBranchSettings.map((b) => [b.menuItemId, b]));
+    const groupMap = new Map(dbAddonGroups.map((g) => [g.id, g]));
+    const optionMap = new Map(dbAddonOptions.map((o) => [o.id, o]));
+
+    let addedSubtotal = 0;
+    const preparedLines: Array<{
+      orderId: number;
+      menuItemId: number;
+      itemName: string;
+      variantName: string | null;
+      quantity: number;
+      unitPrice: number;
+      lineTotal: number;
+      specialInstructions: string | null;
+      kitchenStation: string;
+      addons: OrderAddonSnapshotData[];
+    }> = [];
+
+    for (const line of rawItems) {
+      const dbItem = itemMap.get(Number(line.menuItemId));
+      if (!dbItem) {
+        res.status(400).json({ error: `Menu item #${line.menuItemId} not found.` });
+        return;
+      }
+      const qty = Math.max(1, Number(line.quantity) || 1);
+      const bs = branchSettingMap.get(dbItem.id);
+      let baseUnitPrice = bs?.priceOverride ?? dbItem.basePrice;
+      let variantName: string | null = null;
+      if (line.variantId) {
+        const variant = variantMap.get(Number(line.variantId));
+        if (variant && variant.menuItemId === dbItem.id) {
+          baseUnitPrice = variant.price;
+          variantName = variant.name;
+        }
+      }
+
+      const addonSnapshots: OrderAddonSnapshotData[] = [];
+      let addonsUnitTotal = 0;
+      for (const optId of line.addonOptionIds ?? []) {
+        const opt = optionMap.get(Number(optId));
+        if (!opt || !opt.isAvailable) continue;
+        const grp = groupMap.get(opt.addonGroupId);
+        addonsUnitTotal += opt.price;
+        addonSnapshots.push({
+          addonOptionId: opt.id,
+          groupName: grp?.name ?? "Add-on",
+          optionName: opt.name,
+          price: opt.price,
+        });
+      }
+
+      const unitPrice = Math.round((baseUnitPrice + addonsUnitTotal) * 100) / 100;
+      const lineTotal = Math.round(unitPrice * qty * 100) / 100;
+      addedSubtotal += lineTotal;
+
+      const isLineTakeAway = asTakeAway || Boolean(line.isTakeAway);
+      const rawNote = typeof line.specialInstructions === "string" ? line.specialInstructions.trim() : "";
+      const tag = isLineTakeAway ? "[TAKE AWAY PARCEL]" : "[ADDED ITEM]";
+      const specialInstructions = rawNote ? `${tag} ${rawNote}` : tag;
+
+      preparedLines.push({
+        orderId: order.id,
+        menuItemId: dbItem.id,
+        itemName: dbItem.name,
+        variantName,
+        quantity: qty,
+        unitPrice,
+        lineTotal,
+        specialInstructions,
+        kitchenStation: dbItem.kitchenStation,
+        addons: addonSnapshots,
+      });
+    }
+
+    await db.insert(orderItemsTable).values(preparedLines);
+
+    const newSubtotal = Math.round((order.subtotal + addedSubtotal) * 100) / 100;
+    const taxableAmount = Math.max(0, newSubtotal - order.discountAmount);
+    const taxAmount = Math.round((taxableAmount * (branch?.taxRatePercent ?? 0)) / 100);
+    const serviceChargeAmount =
+      order.orderType === "dine_in"
+        ? Math.round((taxableAmount * (branch?.serviceChargePercent ?? 0)) / 100)
+        : 0;
+    const newGrandTotal = Math.max(
+      0,
+      Math.round((taxableAmount + taxAmount + serviceChargeAmount + order.deliveryFee) * 100) / 100,
+    );
+
+    const nextStatus = order.status === "ready" || order.status === "completed" ? "preparing" : order.status;
+    const [updatedOrder] = await db
+      .update(ordersTable)
+      .set({
+        subtotal: newSubtotal,
+        taxAmount,
+        serviceChargeAmount,
+        grandTotal: newGrandTotal,
+        status: nextStatus,
+        updatedAt: new Date(),
+      })
+      .where(eq(ordersTable.id, order.id))
+      .returning();
+
+    await deductRecipeStockForOrder(
+      order.orderNumber,
+      order.branchId,
+      preparedLines.map((l) => ({
+        menuItemId: l.menuItemId,
+        itemName: l.itemName,
+        quantity: l.quantity,
+      })),
+    );
+
+    const [hydrated] = await hydrateOrders([updatedOrder]);
+    res.status(200).json(hydrated);
+  } catch (err) {
+    req.log.error({ err }, "Failed to add items to order");
+    res.status(500).json({ error: "Failed to add items to order" });
+  }
+});
+
 // ── Public Order Tracking ───────────────────────────────────────────────────
 router.get("/orders/track/:orderNumber", async (req: Request, res: Response) => {
   try {

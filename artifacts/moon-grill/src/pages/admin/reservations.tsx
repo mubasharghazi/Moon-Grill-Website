@@ -21,6 +21,14 @@ import { cn } from "@/lib/utils";
 
 const TSTAT: RestaurantTableStatus[] = ["available", "reserved", "occupied", "cleaning", "unavailable"];
 const DEFAULT_FLOORS = ["Main Hall", "Family Hall", "Outdoor Patio", "VIP Cabin"];
+const BOOKING_TYPES = ["Advance Booking", "VIP", "Walk-in"] as const;
+type BookingType = (typeof BOOKING_TYPES)[number];
+
+const BOOKING_TYPE_BADGE: Record<string, string> = {
+  "VIP": "bg-amber-100 text-amber-900 border-amber-300",
+  "Advance Booking": "bg-sky-100 text-sky-900 border-sky-300",
+  "Walk-in": "bg-emerald-100 text-emerald-900 border-emerald-300",
+};
 
 export default function AdminReservations() {
   const { scope } = useAdminScope();
@@ -38,6 +46,7 @@ export default function AdminReservations() {
   });
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [status, setStatus] = useState("");
+  const [bookingTypeFilter, setBookingTypeFilter] = useState("");
   const rp = { branchId, ...(date ? { date } : {}), ...(status ? { status } : {}) };
   const { data: reservations = [], isLoading: rl } = useListReservations(rp, {
     query: { enabled: !!scope, queryKey: getListReservationsQueryKey(rp), refetchInterval: 30000 },
@@ -72,6 +81,7 @@ export default function AdminReservations() {
   const [bookingModal, setBookingModal] = useState<{
     customerName: string;
     customerPhone: string;
+    bookingType: BookingType;
     reservationDate: string;
     timeSlot: string;
     guestCount: number;
@@ -192,6 +202,7 @@ export default function AdminReservations() {
               setBookingModal({
                 customerName: "",
                 customerPhone: "",
+                bookingType: "Advance Booking",
                 reservationDate: date,
                 timeSlot: "19:30",
                 guestCount: 4,
@@ -400,6 +411,12 @@ export default function AdminReservations() {
           action={
             <div className="flex flex-wrap gap-2 items-center">
               <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="h-8 w-36 text-xs" data-testid="filter-res-date" />
+              <select value={bookingTypeFilter} onChange={(e) => setBookingTypeFilter(e.target.value)} className="h-8 rounded-md border bg-card px-2 text-xs">
+                <option value="">All Booking Types</option>
+                {BOOKING_TYPES.map((bt) => (
+                  <option key={bt} value={bt}>{bt}</option>
+                ))}
+              </select>
               <select value={status} onChange={(e) => setStatus(e.target.value)} className="h-8 rounded-md border bg-card px-2 text-xs">
                 <option value="">All Statuses</option>
                 {["pending", "confirmed", "seated", "completed", "cancelled", "no_show"].map((s) => (
@@ -411,20 +428,28 @@ export default function AdminReservations() {
         >
           <div className="divide-y">
             {rl && <Skeleton className="h-40 m-4" />}
-            {!rl && reservations.length === 0 && (
+            {!rl && reservations.filter((r) => !bookingTypeFilter || (r.seatingPreference ?? "Advance Booking") === bookingTypeFilter).length === 0 && (
               <p className="p-10 text-center text-muted-foreground text-sm">No bookings for {date}.</p>
             )}
-            {reservations.map((r) => (
+            {reservations
+              .filter((r) => !bookingTypeFilter || (r.seatingPreference ?? "Advance Booking") === bookingTypeFilter)
+              .map((r) => {
+                const bType = r.seatingPreference || "Advance Booking";
+                const bTone = BOOKING_TYPE_BADGE[bType] ?? "bg-muted text-foreground border-border";
+                return (
               <div key={r.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3" data-testid={`row-res-${r.id}`}>
                 <div className="space-y-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-mono font-bold text-primary">{r.timeSlot}</span>
                     <span className="font-semibold text-sm">{r.customerName}</span>
                     <span className="text-xs text-muted-foreground">({r.guestCount} guests)</span>
+                    <span className={cn("inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold", bTone)}>
+                      {bType}
+                    </span>
                     <Pill value={r.status} />
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    {r.customerPhone} · Ref <span className="font-mono">{r.reservationCode}</span>
+                    {r.customerPhone ? r.customerPhone : "No phone"} · Ref <span className="font-mono">{r.reservationCode}</span>
                     {r.tableName ? ` · Assigned: ${r.tableName}` : " · No table assigned yet"}
                   </p>
                   {r.specialRequest && <p className="text-xs italic text-muted-foreground">Note: {r.specialRequest}</p>}
@@ -458,7 +483,8 @@ export default function AdminReservations() {
                   </Button>
                 </div>
               </div>
-            ))}
+                );
+              })}
           </div>
         </Panel>
       )}
@@ -539,14 +565,35 @@ export default function AdminReservations() {
           <DialogTitle>Create Table Booking</DialogTitle>
           {bookingModal && (
             <div className="space-y-3 pt-2">
+              <div>
+                <Label className="mb-1.5 block">Booking Type *</Label>
+                <div className="grid grid-cols-3 gap-2">
+                  {BOOKING_TYPES.map((bt) => (
+                    <button
+                      key={bt}
+                      type="button"
+                      onClick={() => setBookingModal({ ...bookingModal, bookingType: bt })}
+                      className={cn(
+                        "rounded-lg border px-2 py-2 text-xs font-semibold transition-colors",
+                        bookingModal.bookingType === bt
+                          ? "bg-primary text-primary-foreground border-primary"
+                          : "bg-background hover:bg-muted",
+                      )}
+                      data-testid={`btn-booking-type-${bt.toLowerCase().replace(/\s+/g, "-")}`}
+                    >
+                      {bt}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <Label className="mb-1 block">Guest Full Name *</Label>
                   <Input value={bookingModal.customerName} onChange={(e) => setBookingModal({ ...bookingModal, customerName: e.target.value })} placeholder="e.g. Ahmed Khan" data-testid="input-booking-name" />
                 </div>
                 <div>
-                  <Label className="mb-1 block">Guest Phone Number *</Label>
-                  <Input value={bookingModal.customerPhone} onChange={(e) => setBookingModal({ ...bookingModal, customerPhone: e.target.value })} placeholder="+92 300 1234567" />
+                  <Label className="mb-1 block">Guest Phone Number (Optional)</Label>
+                  <Input value={bookingModal.customerPhone} onChange={(e) => setBookingModal({ ...bookingModal, customerPhone: e.target.value })} placeholder="Optional — +92 300 1234567" />
                 </div>
                 <div>
                   <Label className="mb-1 block">Reservation Date *</Label>
@@ -585,7 +632,7 @@ export default function AdminReservations() {
               </div>
               <Button
                 className="w-full"
-                disabled={!bookingModal.customerName.trim() || bookingModal.customerPhone.trim().length < 5 || createR.isPending}
+                disabled={!bookingModal.customerName.trim() || createR.isPending}
                 onClick={() =>
                   createR.mutate(
                     {
@@ -593,6 +640,8 @@ export default function AdminReservations() {
                         branchId,
                         customerName: bookingModal.customerName.trim(),
                         customerPhone: bookingModal.customerPhone.trim(),
+                        bookingType: bookingModal.bookingType,
+                        seatingPreference: bookingModal.bookingType,
                         reservationDate: bookingModal.reservationDate,
                         timeSlot: bookingModal.timeSlot,
                         guestCount: Number(bookingModal.guestCount) || 2,
@@ -601,14 +650,14 @@ export default function AdminReservations() {
                       } as never,
                     },
                     {
-                      onSuccess: () => { invR(); invT(); setBookingModal(null); toast({ title: "Booking created" }); },
+                      onSuccess: () => { invR(); invT(); setBookingModal(null); toast({ title: `${bookingModal.bookingType} booking created` }); },
                       onError: err,
                     },
                   )
                 }
                 data-testid="button-save-booking"
               >
-                Confirm Booking
+                Confirm {bookingModal.bookingType}
               </Button>
             </div>
           )}

@@ -318,16 +318,27 @@ router.get("/reservations", async (req: Request, res: Response) => {
 router.post("/reservations", async (req: Request, res: Response) => {
   try {
     await ensureSeeded();
-    const parsed = CreateReservationBody.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid reservation" });
+    const raw = req.body ?? {};
+    const branchId = Number(raw.branchId);
+    const customerName = typeof raw.customerName === "string" ? raw.customerName.trim() : "";
+    const customerPhone = typeof raw.customerPhone === "string" ? raw.customerPhone.trim() : "";
+    const customerEmail = typeof raw.customerEmail === "string" && raw.customerEmail.trim() ? raw.customerEmail.trim() : null;
+    const reservationDate = typeof raw.reservationDate === "string" ? raw.reservationDate.trim() : "";
+    const timeSlot = typeof raw.timeSlot === "string" ? raw.timeSlot.trim() : "";
+    const guestCount = Number(raw.guestCount) || 2;
+    const bookingType = typeof raw.bookingType === "string" && raw.bookingType.trim() ? raw.bookingType.trim() : null;
+    const seatingPreference = bookingType ?? (typeof raw.seatingPreference === "string" && raw.seatingPreference.trim() ? raw.seatingPreference.trim() : "Advance Booking");
+    const specialRequest = typeof raw.specialRequest === "string" && raw.specialRequest.trim() ? raw.specialRequest.trim() : null;
+
+    if (!branchId || Number.isNaN(branchId) || !customerName || !reservationDate || !timeSlot) {
+      res.status(400).json({ error: "Branch, guest name, date, and time slot are required." });
       return;
     }
-    const d = parsed.data;
+
     const [branch] = await db
       .select()
       .from(branchesTable)
-      .where(eq(branchesTable.id, d.branchId));
+      .where(eq(branchesTable.id, branchId));
     if (!branch) {
       res.status(400).json({ error: "Selected branch not found" });
       return;
@@ -339,23 +350,27 @@ router.post("/reservations", async (req: Request, res: Response) => {
       .from(reservationsTable)
       .where(eq(reservationsTable.branchId, branch.id));
 
-    // Prevent duplicate booking for same phone + date + time slot
-    const dupPhone = sameDayRes.find(
-      (r) =>
-        activeStatuses.has(r.status) &&
-        r.reservationDate === d.reservationDate &&
-        r.timeSlot === d.timeSlot &&
-        r.customerPhone.replace(/\s+/g, "") === d.customerPhone.replace(/\s+/g, ""),
-    );
-    if (dupPhone) {
-      res.status(409).json({
-        error: `A booking for ${d.customerPhone} already exists on ${d.reservationDate} at ${d.timeSlot}.`,
-      });
-      return;
+    // Prevent duplicate booking for same phone + date + time slot (only when phone is provided)
+    if (customerPhone.length > 0) {
+      const normalizedPhone = customerPhone.replace(/\s+/g, "");
+      const dupPhone = sameDayRes.find(
+        (r) =>
+          activeStatuses.has(r.status) &&
+          r.reservationDate === reservationDate &&
+          r.timeSlot === timeSlot &&
+          r.customerPhone.trim().length > 0 &&
+          r.customerPhone.replace(/\s+/g, "") === normalizedPhone,
+      );
+      if (dupPhone) {
+        res.status(409).json({
+          error: `A booking for ${customerPhone} already exists on ${reservationDate} at ${timeSlot}.`,
+        });
+        return;
+      }
     }
 
     // Optional tableId passed during admin manual booking — block if already booked!
-    const requestedTableId = typeof req.body?.tableId === "number" ? req.body.tableId : null;
+    const requestedTableId = typeof raw.tableId === "number" ? raw.tableId : null;
     let assignedTableName: string | null = null;
     if (requestedTableId) {
       const [tbl] = await db
@@ -369,13 +384,13 @@ router.post("/reservations", async (req: Request, res: Response) => {
       const alreadyBooked = sameDayRes.find(
         (r) =>
           activeStatuses.has(r.status) &&
-          r.reservationDate === d.reservationDate &&
-          r.timeSlot === d.timeSlot &&
+          r.reservationDate === reservationDate &&
+          r.timeSlot === timeSlot &&
           r.tableId === requestedTableId,
       );
       if (alreadyBooked) {
         res.status(409).json({
-          error: `Table ${tbl.name} is already booked on ${d.reservationDate} at ${d.timeSlot}. Choose another table.`,
+          error: `Table ${tbl.name} is already booked on ${reservationDate} at ${timeSlot}. Choose another table.`,
         });
         return;
       }
@@ -389,14 +404,14 @@ router.post("/reservations", async (req: Request, res: Response) => {
         reservationCode: code,
         branchId: branch.id,
         branchName: branch.name,
-        customerName: d.customerName.trim(),
-        customerPhone: d.customerPhone.trim(),
-        customerEmail: d.customerEmail ?? null,
-        reservationDate: d.reservationDate,
-        timeSlot: d.timeSlot,
-        guestCount: d.guestCount,
-        seatingPreference: d.seatingPreference ?? null,
-        specialRequest: d.specialRequest ?? null,
+        customerName,
+        customerPhone,
+        customerEmail,
+        reservationDate,
+        timeSlot,
+        guestCount,
+        seatingPreference,
+        specialRequest,
         tableId: requestedTableId,
         tableName: assignedTableName,
         status: "confirmed",

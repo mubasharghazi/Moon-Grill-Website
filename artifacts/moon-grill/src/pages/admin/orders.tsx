@@ -1,23 +1,273 @@
 import { useEffect, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   useListOrders, getListOrdersQueryKey, useGetOrder, getGetOrderQueryKey, useUpdateOrderStatus, useVerifyOrderPayment,
-  getGetAdminDashboardQueryKey, type Order, type OrderStatusUpdateStatus, type OrderPaymentUpdatePaymentStatus,
+  getGetAdminDashboardQueryKey, useGetBranchMenu, getGetBranchMenuQueryKey, useCreateOrder,
+  type Order, type OrderStatusUpdateStatus, type OrderPaymentUpdatePaymentStatus,
 } from "@workspace/api-client-react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Search, Printer, ExternalLink, Check, X, RotateCcw, ArrowRight } from "lucide-react";
+import { Search, Printer, ExternalLink, Check, X, RotateCcw, ArrowRight, Plus, Minus, ShoppingBag } from "lucide-react";
 import { AdminLayout } from "@/components/admin-layout";
 import { Pill } from "@/components/pill";
 import { useAdminScope } from "@/lib/store";
-import { pkr, METHOD_LABEL, TYPE_LABEL, errMsg, label } from "@/lib/format";
+import { erpApi } from "@/lib/erp-api";
+import { pkr, METHOD_LABEL, TYPE_LABEL, errMsg, label, uid } from "@/lib/format";
 import { useToast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils";
 
 const NEXT: Record<string, OrderStatusUpdateStatus | null> = { pending: "accepted", accepted: "preparing", preparing: "ready", ready: "completed", dispatched: "completed", completed: null, cancelled: null };
 const sel = "h-9 rounded-md border bg-card px-2 text-sm";
+
+function AddItemsModal({
+  order,
+  initialMode,
+  onClose,
+  onUpdated,
+}: {
+  order: Order;
+  initialMode: "dine_in" | "takeaway_same_bill" | "takeaway_separate";
+  onClose: () => void;
+  onUpdated: (fresh?: Order) => void;
+}) {
+  const { toast } = useToast();
+  const qc = useQueryClient();
+  const mp = { branchId: order.branchId };
+  const { data: menu, isLoading } = useGetBranchMenu(mp, { query: { queryKey: getGetBranchMenuQueryKey(mp) } });
+  const createOrder = useCreateOrder();
+
+  const [mode, setMode] = useState<"dine_in" | "takeaway_same_bill" | "takeaway_separate">(initialMode);
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<Array<{ menuItemId: number; name: string; price: number; variantId?: number | null; quantity: number; note: string }>>([]);
+
+  const addMut = useMutation({
+    mutationFn: () =>
+      erpApi.addOrderItems(order.id, {
+        asTakeAway: mode === "takeaway_same_bill",
+        items: selected.map((s) => ({
+          menuItemId: s.menuItemId,
+          variantId: s.variantId ?? null,
+          quantity: s.quantity,
+          specialInstructions: s.note || null,
+          isTakeAway: mode === "takeaway_same_bill",
+        })),
+      }),
+    onSuccess: (fresh) => {
+      toast({
+        title: mode === "takeaway_same_bill" ? "Take Away parcel added to table bill" : "New items added to order",
+        description: `Order ${order.orderNumber} updated & sent to kitchen.`,
+      });
+      onUpdated(fresh as Order);
+      onClose();
+    },
+    onError: (e: Error) => toast({ title: "Could not add items", description: e.message, variant: "destructive" }),
+  });
+
+  const handleConfirm = () => {
+    if (selected.length === 0) return;
+    if (mode === "takeaway_separate") {
+      createOrder.mutate(
+        {
+          data: {
+            idempotencyKey: uid(),
+            branchId: order.branchId,
+            channel: "pos",
+            orderType: "pickup",
+            paymentMethod: order.paymentMethod,
+            customerName: order.customerName,
+            customerPhone: order.customerPhone || "00000",
+            tableNumber: order.tableNumber ? `${order.tableNumber} (Take Away)` : `Ref ${order.orderNumber}`,
+            customerNotes: `Attached Take Away parcel for Table ${order.tableNumber ?? "N/A"} (Order ${order.orderNumber})`,
+            items: selected.map((s) => ({
+              menuItemId: s.menuItemId,
+              variantId: s.variantId ?? null,
+              addonOptionIds: [],
+              quantity: s.quantity,
+              specialInstructions: s.note ? `[TAKE AWAY PARCEL] ${s.note}` : "[TAKE AWAY PARCEL]",
+            })),
+          },
+        },
+        {
+          onSuccess: (created) => {
+            qc.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+            qc.invalidateQueries({ queryKey: getGetAdminDashboardQueryKey() });
+            toast({
+              title: `Attached Take Away ${created.orderNumber} created`,
+              description: `Linked to Table ${order.tableNumber ?? order.orderNumber} · ${pkr(created.grandTotal)}`,
+            });
+            onUpdated();
+            onClose();
+          },
+          onError: (e) => toast({ title: "Failed to attach take away", description: errMsg(e), variant: "destructive" }),
+        },
+      );
+    } else {
+      addMut.mutate();
+    }
+  };
+
+  const filteredMenu = (menu?.items ?? []).filter((it) => it.isAvailable && (!search || it.name.toLowerCase().includes(search.toLowerCase())));
+  const toggleItem = (it: { id: number; name: string; price: number; variants: Array<{ id: number; price: number }> }) => {
+    const v = it.variants[0];
+    const price = v?.price ?? it.price;
+    setSelected((prev) => {
+      const existing = prev.find((x) => x.menuItemId === it.id);
+      if (existing) return prev.map((x) => (x.menuItemId === it.id ? { ...x, quantity: x.quantity + 1 } : x));
+      return [...prev, { menuItemId: it.id, name: it.name, price, variantId: v?.id ?? null, quantity: 1, note: "" }];
+    });
+  };
+  const addedTotal = selected.reduce((s, x) => s + x.price * x.quantity, 0);
+
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="bg-card max-w-2xl max-h-[90dvh] flex flex-col">
+        <DialogTitle>
+          Add Items / Attach Take Away — {order.orderNumber}
+          {order.tableNumber ? ` (Table ${order.tableNumber})` : ""}
+        </DialogTitle>
+
+        {/* Mode Selector */}
+        <div className="grid sm:grid-cols-3 gap-2 pt-1">
+          <button
+            type="button"
+            onClick={() => setMode("dine_in")}
+            className={cn("rounded-lg border p-2.5 text-left text-xs transition-colors", mode === "dine_in" ? "bg-primary text-primary-foreground border-primary" : "bg-background hover:bg-muted")}
+          >
+            <p className="font-bold">Add Dine-In Items</p>
+            <p className={cn("text-[11px] mt-0.5", mode === "dine_in" ? "text-primary-foreground/85" : "text-muted-foreground")}>
+              Appends directly to this order &amp; bill
+            </p>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode("takeaway_same_bill")}
+            className={cn("rounded-lg border p-2.5 text-left text-xs transition-colors", mode === "takeaway_same_bill" ? "bg-amber-600 text-white border-amber-600" : "bg-background hover:bg-muted")}
+          >
+            <p className="font-bold">Take Away (Same Bill)</p>
+            <p className={cn("text-[11px] mt-0.5", mode === "takeaway_same_bill" ? "text-amber-50" : "text-muted-foreground")}>
+              Pack as parcel on this table&apos;s bill
+            </p>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode("takeaway_separate")}
+            className={cn("rounded-lg border p-2.5 text-left text-xs transition-colors", mode === "takeaway_separate" ? "bg-amber-600 text-white border-amber-600" : "bg-background hover:bg-muted")}
+          >
+            <p className="font-bold">Attached Take Away Order</p>
+            <p className={cn("text-[11px] mt-0.5", mode === "takeaway_separate" ? "text-amber-50" : "text-muted-foreground")}>
+              Separate Take Away ticket linked to Table {order.tableNumber ?? "order"}
+            </p>
+          </button>
+        </div>
+
+        {/* Search & Menu Picker */}
+        <div className="relative mt-2">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search menu items to add..." className="pl-8 bg-background" />
+        </div>
+
+        <div className="grid sm:grid-cols-2 gap-3 flex-1 overflow-y-auto min-h-[220px] py-1">
+          <div className="border rounded-xl p-2 overflow-y-auto max-h-64 space-y-1.5 bg-background">
+            {isLoading && <Skeleton className="h-32" />}
+            {filteredMenu.map((it) => (
+              <button
+                key={it.id}
+                type="button"
+                onClick={() => toggleItem(it)}
+                className="w-full flex items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-left text-xs hover:border-primary transition-colors"
+              >
+                <span className="font-medium truncate">{it.name}</span>
+                <span className="font-mono font-semibold text-primary shrink-0">{pkr(it.variants[0]?.price ?? it.price)} +</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="border rounded-xl p-3 overflow-y-auto max-h-64 bg-muted/20 flex flex-col">
+            <p className="text-xs font-semibold mb-2">
+              Items to Add ({selected.reduce((s, x) => s + x.quantity, 0)})
+            </p>
+            {selected.length === 0 ? (
+              <p className="text-xs text-muted-foreground my-auto text-center">Click dishes on the left to add them.</p>
+            ) : (
+              <div className="space-y-2 flex-1">
+                {selected.map((s) => (
+                  <div key={s.menuItemId} className="rounded-lg border bg-card p-2 text-xs space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium truncate">{s.name}</span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelected((prev) =>
+                              prev
+                                .map((x) => (x.menuItemId === s.menuItemId ? { ...x, quantity: x.quantity - 1 } : x))
+                                .filter((x) => x.quantity > 0),
+                            )
+                          }
+                          className="h-6 w-6 rounded border grid place-items-center"
+                        >
+                          <Minus className="h-3 w-3" />
+                        </button>
+                        <span className="w-5 text-center font-mono font-semibold">{s.quantity}</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelected((prev) =>
+                              prev.map((x) => (x.menuItemId === s.menuItemId ? { ...x, quantity: x.quantity + 1 } : x)),
+                            )
+                          }
+                          className="h-6 w-6 rounded border grid place-items-center"
+                        >
+                          <Plus className="h-3 w-3" />
+                        </button>
+                      </div>
+                    </div>
+                    <Input
+                      value={s.note}
+                      onChange={(e) =>
+                        setSelected((prev) =>
+                          prev.map((x) => (x.menuItemId === s.menuItemId ? { ...x, note: e.target.value } : x)),
+                        )
+                      }
+                      placeholder="Kitchen note (e.g. less spicy, extra raita)"
+                      className="h-7 text-[11px]"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="pt-3 border-t flex items-center justify-between gap-3">
+          <div className="text-xs">
+            <span className="text-muted-foreground">Added Amount: </span>
+            <strong className="font-mono text-base text-primary">{pkr(addedTotal)}</strong>
+          </div>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
+            <Button
+              size="sm"
+              disabled={selected.length === 0 || addMut.isPending || createOrder.isPending}
+              onClick={handleConfirm}
+              data-testid="button-confirm-add-items"
+            >
+              {mode === "takeaway_separate"
+                ? "Attach Take Away Order"
+                : mode === "takeaway_same_bill"
+                  ? "Add Take Away to Bill"
+                  : "Add Items to Order"}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 function OrderDetail({ id, onClose }: { id: number; onClose: () => void }) {
   const qc = useQueryClient();
@@ -29,12 +279,15 @@ function OrderDetail({ id, onClose }: { id: number; onClose: () => void }) {
   const [staff, setStaff] = useState("");
   const [payNote, setPayNote] = useState("");
   const [init, setInit] = useState<number | null>(null);
+  const [addModalMode, setAddModalMode] = useState<"dine_in" | "takeaway_same_bill" | "takeaway_separate" | null>(null);
+
   useEffect(() => {
     if (o && init !== o.id) { setInit(o.id); setNotes(o.internalNotes ?? ""); setStaff(o.assignedStaff ?? ""); setPayNote(o.paymentVerificationNote ?? ""); }
   }, [o, init]);
 
-  const refresh = (fresh: Order) => {
-    qc.setQueryData(getGetOrderQueryKey(id), fresh);
+  const refresh = (fresh?: Order) => {
+    if (fresh) qc.setQueryData(getGetOrderQueryKey(id), fresh);
+    else qc.invalidateQueries({ queryKey: getGetOrderQueryKey(id) });
     qc.invalidateQueries({ queryKey: getListOrdersQueryKey() });
     qc.invalidateQueries({ queryKey: getGetAdminDashboardQueryKey() });
   };
@@ -48,78 +301,116 @@ function OrderDetail({ id, onClose }: { id: number; onClose: () => void }) {
   });
 
   return (
-    <Sheet open onOpenChange={(v) => !v && onClose()}>
-      <SheetContent className="w-full sm:max-w-xl overflow-y-auto bg-background p-0 print:max-w-none print:static">
-        {isLoading || !o ? <div className="p-6 space-y-3"><Skeleton className="h-10" /><Skeleton className="h-60" /></div> : (
-          <div>
-            <div className="p-6 border-b bg-card">
-              <div className="flex items-start justify-between gap-3">
-                <div><SheetTitle className="font-mono text-xl">{o.orderNumber}</SheetTitle><p className="text-xs text-muted-foreground">{o.branchName} · {TYPE_LABEL[o.orderType]} · {o.channel.toUpperCase()} · {new Date(o.createdAt).toLocaleString()}</p></div>
-                <div className="flex flex-col items-end gap-1"><Pill value={o.status} /><Pill value={o.paymentStatus} /></div>
-              </div>
-              <div className="mt-4 flex flex-wrap gap-2 no-print">
-                {o.status === "pending" && <Button size="sm" onClick={() => setStatus("accepted")} data-testid="button-accept"><Check className="h-4 w-4 mr-1" />Accept</Button>}
-                {o.status === "pending" && <Button size="sm" variant="destructive" onClick={() => setStatus("cancelled")} data-testid="button-reject"><X className="h-4 w-4 mr-1" />Reject</Button>}
-                {o.status !== "pending" && NEXT[o.status] && <Button size="sm" onClick={() => setStatus(NEXT[o.status]!)} data-testid="button-advance">Mark {label(NEXT[o.status]!)} <ArrowRight className="h-4 w-4 ml-1" /></Button>}
-                {o.orderType === "delivery" && o.status === "ready" && <Button size="sm" variant="outline" onClick={() => setStatus("dispatched")} data-testid="button-dispatch">Dispatch</Button>}
-                {!["completed", "cancelled", "pending"].includes(o.status) && <Button size="sm" variant="outline" className="text-destructive" onClick={() => setStatus("cancelled")}>Cancel</Button>}
-                <Button size="sm" variant="outline" onClick={() => window.print()} data-testid="button-print"><Printer className="h-4 w-4 mr-1" />Print</Button>
-              </div>
-            </div>
-            <div className="p-6 space-y-5">
-              <div className="grid grid-cols-2 gap-3 text-sm">
-                <div><p className="text-xs text-muted-foreground">Customer</p><p className="font-medium">{o.customerName}</p><p>{o.customerPhone}</p>{o.customerEmail && <p className="text-xs">{o.customerEmail}</p>}</div>
-                <div>{o.deliveryAddress && <><p className="text-xs text-muted-foreground">Delivery</p><p>{o.deliveryAddress}</p><p className="text-xs">{o.deliveryZone}</p></>}
-                  {o.tableNumber && <><p className="text-xs text-muted-foreground">Table</p><p>{o.tableNumber}</p></>}
-                  {o.pickupTime && <><p className="text-xs text-muted-foreground">Pickup</p><p>{o.pickupTime}</p></>}</div>
-              </div>
-              {o.customerNotes && <p className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm">Customer note: {o.customerNotes}</p>}
-              <div className="rounded-xl border bg-card divide-y">
-                {o.items.map((it) => (
-                  <div key={it.id} className="p-3 flex justify-between gap-3 text-sm">
-                    <div><p className="font-medium">{it.quantity} x {it.itemName}{it.variantName ? ` · ${it.variantName}` : ""}</p>
-                      {it.addons.map((a) => <p key={a.addonOptionId} className="text-xs text-muted-foreground">+ {a.groupName}: {a.optionName} {a.price ? `(${pkr(a.price)})` : ""}</p>)}
-                      {it.specialInstructions && <p className="text-xs italic text-primary">"{it.specialInstructions}"</p>}
-                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground mt-0.5">{it.kitchenStation}</p></div>
-                    <span className="tabular-nums">{pkr(it.lineTotal)}</span>
+    <>
+      <Sheet open onOpenChange={(v) => !v && onClose()}>
+        <SheetContent className="w-full sm:max-w-xl overflow-y-auto bg-background p-0 print:max-w-none print:static">
+          {isLoading || !o ? <div className="p-6 space-y-3"><Skeleton className="h-10" /><Skeleton className="h-60" /></div> : (
+            <div>
+              <div className="p-6 border-b bg-card">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <SheetTitle className="font-mono text-xl">{o.orderNumber}</SheetTitle>
+                    <p className="text-xs text-muted-foreground">
+                      {o.branchName} · {TYPE_LABEL[o.orderType]}
+                      {o.tableNumber ? ` · Table ${o.tableNumber}` : ""} · {o.channel.toUpperCase()} · {new Date(o.createdAt).toLocaleString()}
+                    </p>
                   </div>
-                ))}
-                <div className="p-3 text-sm space-y-1">
-                  <div className="flex justify-between"><span>Subtotal</span><span>{pkr(o.subtotal)}</span></div>
-                  {o.discountAmount > 0 && <div className="flex justify-between text-emerald-700"><span>Discount {o.couponCode}</span><span>- {pkr(o.discountAmount)}</span></div>}
-                  <div className="flex justify-between"><span>Tax</span><span>{pkr(o.taxAmount)}</span></div>
-                  {o.serviceChargeAmount > 0 && <div className="flex justify-between"><span>Service</span><span>{pkr(o.serviceChargeAmount)}</span></div>}
-                  {o.deliveryFee > 0 && <div className="flex justify-between"><span>Delivery</span><span>{pkr(o.deliveryFee)}</span></div>}
-                  <div className="flex justify-between font-semibold text-base pt-1 border-t"><span>Total</span><span>{pkr(o.grandTotal)}</span></div>
+                  <div className="flex flex-col items-end gap-1"><Pill value={o.status} /><Pill value={o.paymentStatus} /></div>
+                </div>
+                <div className="mt-4 flex flex-wrap gap-2 no-print">
+                  {o.status === "pending" && <Button size="sm" onClick={() => setStatus("accepted")} data-testid="button-accept"><Check className="h-4 w-4 mr-1" />Accept</Button>}
+                  {o.status === "pending" && <Button size="sm" variant="destructive" onClick={() => setStatus("cancelled")} data-testid="button-reject"><X className="h-4 w-4 mr-1" />Reject</Button>}
+                  {o.status !== "pending" && NEXT[o.status] && <Button size="sm" onClick={() => setStatus(NEXT[o.status]!)} data-testid="button-advance">Mark {label(NEXT[o.status]!)} <ArrowRight className="h-4 w-4 ml-1" /></Button>}
+                  {o.orderType === "delivery" && o.status === "ready" && <Button size="sm" variant="outline" onClick={() => setStatus("dispatched")} data-testid="button-dispatch">Dispatch</Button>}
+                  {o.status !== "cancelled" && (
+                    <>
+                      <Button size="sm" variant="outline" className="border-primary text-primary hover:bg-primary/10" onClick={() => setAddModalMode("dine_in")} data-testid="button-add-order-items">
+                        <Plus className="h-4 w-4 mr-1" /> Add Items
+                      </Button>
+                      <Button size="sm" variant="outline" className="border-amber-500 text-amber-800 hover:bg-amber-50" onClick={() => setAddModalMode("takeaway_same_bill")} data-testid="button-attach-takeaway">
+                        <ShoppingBag className="h-4 w-4 mr-1" /> Attach Take Away
+                      </Button>
+                    </>
+                  )}
+                  {!["completed", "cancelled", "pending"].includes(o.status) && <Button size="sm" variant="outline" className="text-destructive" onClick={() => setStatus("cancelled")}>Cancel</Button>}
+                  <Button size="sm" variant="outline" onClick={() => window.print()} data-testid="button-print"><Printer className="h-4 w-4 mr-1" />Print</Button>
                 </div>
               </div>
-              <div className="rounded-xl border bg-card p-4 space-y-3 no-print">
-                <div className="flex justify-between"><p className="font-semibold text-sm">Payment · {METHOD_LABEL[o.paymentMethod]}</p>{o.transactionRef && <span className="font-mono text-xs">Ref {o.transactionRef}</span>}</div>
-                {o.receiptUrl ? (
-                  <a href={"/api/storage" + o.receiptUrl} target="_blank" rel="noreferrer" className="block group relative">
-                    <img src={"/api/storage" + o.receiptUrl} alt="Receipt" className="max-h-72 w-full object-contain rounded-lg border bg-muted" data-testid="img-receipt" />
-                    <span className="absolute top-2 right-2 rounded bg-card/90 px-2 py-1 text-xs flex items-center gap-1"><ExternalLink className="h-3 w-3" />Open</span>
-                  </a>
-                ) : <p className="text-xs text-muted-foreground">No receipt uploaded.</p>}
-                <Textarea placeholder="Verification note" value={payNote} onChange={(e) => setPayNote(e.target.value)} rows={2} data-testid="input-pay-note" />
-                <div className="flex flex-wrap gap-2">
-                  <Button size="sm" className="bg-emerald-700 hover:bg-emerald-800" onClick={() => setPay("verified")} disabled={pay.isPending} data-testid="button-verify-pay"><Check className="h-4 w-4 mr-1" />Verify</Button>
-                  <Button size="sm" variant="outline" onClick={() => setPay("pending_verification")} disabled={pay.isPending}>Mark pending</Button>
-                  <Button size="sm" variant="outline" className="text-destructive" onClick={() => setPay("rejected")} disabled={pay.isPending} data-testid="button-reject-pay"><X className="h-4 w-4 mr-1" />Reject</Button>
-                  <Button size="sm" variant="outline" onClick={() => setPay("refunded")} disabled={pay.isPending} data-testid="button-refund"><RotateCcw className="h-4 w-4 mr-1" />Refund</Button>
+              <div className="p-6 space-y-5">
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div><p className="text-xs text-muted-foreground">Customer</p><p className="font-medium">{o.customerName}</p><p>{o.customerPhone}</p>{o.customerEmail && <p className="text-xs">{o.customerEmail}</p>}</div>
+                  <div>{o.deliveryAddress && <><p className="text-xs text-muted-foreground">Delivery</p><p>{o.deliveryAddress}</p><p className="text-xs">{o.deliveryZone}</p></>}
+                    {o.tableNumber && <><p className="text-xs text-muted-foreground">Attached Table</p><p className="font-semibold text-primary">{o.tableNumber}</p></>}
+                    {o.pickupTime && <><p className="text-xs text-muted-foreground">Pickup</p><p>{o.pickupTime}</p></>}</div>
                 </div>
-              </div>
-              <div className="rounded-xl border bg-card p-4 space-y-3 no-print">
-                <p className="font-semibold text-sm">Internal</p>
-                <Input placeholder="Assigned staff / rider" value={staff} onChange={(e) => setStaff(e.target.value)} data-testid="input-staff" />
-                <Textarea placeholder="Internal notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} data-testid="input-internal-notes" />
-                <Button size="sm" variant="outline" onClick={() => setStatus()} disabled={upd.isPending} data-testid="button-save-internal">Save notes</Button>
+                {o.customerNotes && <p className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm">Note: {o.customerNotes}</p>}
+                <div className="rounded-xl border bg-card divide-y">
+                  {o.items.map((it) => {
+                    const isTakeAwayItem = it.specialInstructions?.includes("[TAKE AWAY PARCEL]");
+                    return (
+                      <div key={it.id} className="p-3 flex justify-between gap-3 text-sm">
+                        <div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <p className="font-medium">{it.quantity} x {it.itemName}{it.variantName ? ` · ${it.variantName}` : ""}</p>
+                            {isTakeAwayItem && (
+                              <span className="rounded-full bg-amber-100 text-amber-900 border border-amber-300 px-2 py-0.5 text-[10px] font-bold">
+                                TAKE AWAY PARCEL
+                              </span>
+                            )}
+                          </div>
+                          {it.addons.map((a) => <p key={a.addonOptionId} className="text-xs text-muted-foreground">+ {a.groupName}: {a.optionName} {a.price ? `(${pkr(a.price)})` : ""}</p>)}
+                          {it.specialInstructions && <p className="text-xs italic text-primary">"{it.specialInstructions}"</p>}
+                          <p className="text-[10px] uppercase tracking-wider text-muted-foreground mt-0.5">{it.kitchenStation}</p>
+                        </div>
+                        <span className="tabular-nums">{pkr(it.lineTotal)}</span>
+                      </div>
+                    );
+                  })}
+                  <div className="p-3 text-sm space-y-1">
+                    <div className="flex justify-between"><span>Subtotal</span><span>{pkr(o.subtotal)}</span></div>
+                    {o.discountAmount > 0 && <div className="flex justify-between text-emerald-700"><span>Discount {o.couponCode}</span><span>- {pkr(o.discountAmount)}</span></div>}
+                    <div className="flex justify-between"><span>Tax</span><span>{pkr(o.taxAmount)}</span></div>
+                    {o.serviceChargeAmount > 0 && <div className="flex justify-between"><span>Service</span><span>{pkr(o.serviceChargeAmount)}</span></div>}
+                    {o.deliveryFee > 0 && <div className="flex justify-between"><span>Delivery</span><span>{pkr(o.deliveryFee)}</span></div>}
+                    <div className="flex justify-between font-semibold text-base pt-1 border-t"><span>Total</span><span>{pkr(o.grandTotal)}</span></div>
+                  </div>
+                </div>
+                <div className="rounded-xl border bg-card p-4 space-y-3 no-print">
+                  <div className="flex justify-between"><p className="font-semibold text-sm">Payment · {METHOD_LABEL[o.paymentMethod]}</p>{o.transactionRef && <span className="font-mono text-xs">Ref {o.transactionRef}</span>}</div>
+                  {o.receiptUrl ? (
+                    <a href={"/api/storage" + o.receiptUrl} target="_blank" rel="noreferrer" className="block group relative">
+                      <img src={"/api/storage" + o.receiptUrl} alt="Receipt" className="max-h-72 w-full object-contain rounded-lg border bg-muted" data-testid="img-receipt" />
+                      <span className="absolute top-2 right-2 rounded bg-card/90 px-2 py-1 text-xs flex items-center gap-1"><ExternalLink className="h-3 w-3" />Open</span>
+                    </a>
+                  ) : <p className="text-xs text-muted-foreground">No receipt uploaded.</p>}
+                  <Textarea placeholder="Verification note" value={payNote} onChange={(e) => setPayNote(e.target.value)} rows={2} data-testid="input-pay-note" />
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" className="bg-emerald-700 hover:bg-emerald-800" onClick={() => setPay("verified")} disabled={pay.isPending} data-testid="button-verify-pay"><Check className="h-4 w-4 mr-1" />Verify</Button>
+                    <Button size="sm" variant="outline" onClick={() => setPay("pending_verification")} disabled={pay.isPending}>Mark pending</Button>
+                    <Button size="sm" variant="outline" className="text-destructive" onClick={() => setPay("rejected")} disabled={pay.isPending} data-testid="button-reject-pay"><X className="h-4 w-4 mr-1" />Reject</Button>
+                    <Button size="sm" variant="outline" onClick={() => setPay("refunded")} disabled={pay.isPending} data-testid="button-refund"><RotateCcw className="h-4 w-4 mr-1" />Refund</Button>
+                  </div>
+                </div>
+                <div className="rounded-xl border bg-card p-4 space-y-3 no-print">
+                  <p className="font-semibold text-sm">Internal</p>
+                  <Input placeholder="Assigned staff / rider" value={staff} onChange={(e) => setStaff(e.target.value)} data-testid="input-staff" />
+                  <Textarea placeholder="Internal notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} data-testid="input-internal-notes" />
+                  <Button size="sm" variant="outline" onClick={() => setStatus()} disabled={upd.isPending} data-testid="button-save-internal">Save notes</Button>
+                </div>
               </div>
             </div>
-          </div>
-        )}
-      </SheetContent>
-    </Sheet>
+          )}
+        </SheetContent>
+      </Sheet>
+      {o && addModalMode && (
+        <AddItemsModal
+          order={o}
+          initialMode={addModalMode}
+          onClose={() => setAddModalMode(null)}
+          onUpdated={(fresh) => refresh(fresh)}
+        />
+      )}
+    </>
   );
 }
 
@@ -146,7 +437,7 @@ export default function AdminOrders() {
       </div>
       <div className="rounded-xl border bg-card overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="bg-secondary/50 text-xs text-muted-foreground"><tr className="text-left"><th className="px-4 py-2.5 font-medium">Order</th><th className="font-medium">Customer</th><th className="font-medium">Branch</th><th className="font-medium">Type</th><th className="font-medium">Status</th><th className="font-medium">Payment</th><th className="font-medium text-right pr-4">Total</th></tr></thead>
+          <thead className="bg-secondary/50 text-xs text-muted-foreground"><tr className="text-left"><th className="px-4 py-2.5 font-medium">Order</th><th className="font-medium">Customer</th><th className="font-medium">Branch</th><th className="font-medium">Type &amp; Table</th><th className="font-medium">Status</th><th className="font-medium">Payment</th><th className="font-medium text-right pr-4">Total</th></tr></thead>
           <tbody className="divide-y">
             {isLoading && Array.from({ length: 6 }).map((_, k) => <tr key={k}><td colSpan={7} className="p-2"><Skeleton className="h-8" /></td></tr>)}
             {isError && <tr><td colSpan={7} className="p-8 text-center">Failed to load. <Button size="sm" variant="outline" onClick={() => refetch()}>Retry</Button></td></tr>}
@@ -156,7 +447,10 @@ export default function AdminOrders() {
                 <td className="px-4 py-2.5"><p className="font-mono text-xs font-semibold">{o.orderNumber}</p><p className="text-[11px] text-muted-foreground">{new Date(o.createdAt).toLocaleString([], { dateStyle: "short", timeStyle: "short" })} · {o.channel}</p></td>
                 <td><p>{o.customerName}</p><p className="text-[11px] text-muted-foreground">{o.customerPhone}</p></td>
                 <td className="text-xs">{o.branchName}</td>
-                <td className="text-xs">{TYPE_LABEL[o.orderType]}</td>
+                <td className="text-xs">
+                  <p>{TYPE_LABEL[o.orderType]}</p>
+                  {o.tableNumber && <span className="inline-block mt-0.5 rounded bg-primary/10 text-primary px-1.5 py-0.5 text-[10px] font-semibold">Table {o.tableNumber}</span>}
+                </td>
                 <td><Pill value={o.status} /></td>
                 <td><Pill value={o.paymentStatus} /><p className="text-[10px] text-muted-foreground mt-0.5">{METHOD_LABEL[o.paymentMethod]}</p></td>
                 <td className="text-right pr-4 tabular-nums font-medium">{pkr(o.grandTotal)}</td>
